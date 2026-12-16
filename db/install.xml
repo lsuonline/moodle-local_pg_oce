@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<XMLDB PATH="local/pg_oce/db" VERSION="20261216" COMMENT="This file defines the database tables for the local_pg_oce plugin."
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
+>
+  <TABLES>
+    <TABLE NAME="local_pg_oce_postings" COMMENT="This table stores one row for each grade submission to OCE, including grades refused before sending.">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="sectionid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="This is the section id from the OCE API."/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="cmid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="This is the course module tagged as the final when the grade was submitted, or 0 when it is not known."/>
+        <FIELD NAME="program" TYPE="char" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="This is odl or pd."/>
+        <FIELD NAME="source" TYPE="char" LENGTH="20" NOTNULL="false" SEQUENCE="false" COMMENT="This is scheduled, recent or all, for the task or button that made the submission, or null for submissions made before 0.3.0."/>
+        <FIELD NAME="destination" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="This is the SHA-256 hash of the URL the grade was sent to, which tells the test and production services apart, or null when no URL could be built."/>
+        <FIELD NAME="learnerid" TYPE="char" LENGTH="100" NOTNULL="false" SEQUENCE="false" COMMENT="This is the learner id from enrol_oce_learners that the grade was sent for, which the API calls the student number."/>
+        <FIELD NAME="grade" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="This is the grade sent or refused."/>
+        <FIELD NAME="completion_date" TYPE="char" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="This is the completion date sent or refused, in YYYY-MM-DD format."/>
+        <FIELD NAME="status" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="This is posted, exists, notenrolled, invalid, badrequest, notfound or failed."/>
+        <FIELD NAME="httpcode" TYPE="int" LENGTH="4" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="This is the HTTP status of the last attempt, or 0 when no request was sent."/>
+        <FIELD NAME="errorcode" TYPE="char" LENGTH="50" NOTNULL="false" SEQUENCE="false" COMMENT="This is the code the API returned with an error, such as not_enrolled."/>
+        <FIELD NAME="message" TYPE="char" LENGTH="1333" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="attempts" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="This is the number of requests sent for this submission, counting retries."/>
+        <FIELD NAME="requestid" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="This is OCE's X-Request-ID for the last request, which finds it in OCE's logs."/>
+        <FIELD NAME="oce_grade" TYPE="char" LENGTH="20" NOTNULL="false" SEQUENCE="false" COMMENT="This is the grade OCE answered that it stores, from the last 200 answer."/>
+        <FIELD NAME="oce_completion_date" TYPE="char" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="This is the completion date OCE answered that it stores, from the last 200 answer, which on a repeat is the first date sent."/>
+        <FIELD NAME="timeemailed" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="This is when the administrators were emailed about a 400 or 404 answer, or 0 when they were not."/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="sectionuser" UNIQUE="false" FIELDS="sectionid, userid"/>
+        <INDEX NAME="userid" UNIQUE="false" FIELDS="userid"/>
+        <INDEX NAME="courseid" UNIQUE="false" FIELDS="courseid"/>
+        <INDEX NAME="status" UNIQUE="false" FIELDS="status"/>
+        <INDEX NAME="destination" UNIQUE="false" FIELDS="destination"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_pg_oce_attempts" COMMENT="This table stores one row for each request sent for a submission, with the documented fields of OCE's answer.">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="postingid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="This is the submission in local_pg_oce_postings."/>
+        <FIELD NAME="attempt" TYPE="int" LENGTH="4" NOTNULL="true" SEQUENCE="false" COMMENT="This is 1 for the first request of the submission, 2 for the first retry, and so on."/>
+        <FIELD NAME="timesent" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="httpcode" TYPE="int" LENGTH="4" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="This is the HTTP status, or 0 when no answer arrived."/>
+        <FIELD NAME="errorcode" TYPE="char" LENGTH="50" NOTNULL="false" SEQUENCE="false" COMMENT="This is the code in OCE's problem answer, such as validation_error."/>
+        <FIELD NAME="detail" TYPE="char" LENGTH="1333" NOTNULL="false" SEQUENCE="false" COMMENT="This is OCE's detail with each refused field, or the network error."/>
+        <FIELD NAME="requestid" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="This is the X-Request-ID of the answer, or the one sent when the answer had none."/>
+        <FIELD NAME="bodyrequestid" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="This is the request_id in a problem answer's body, when OCE gave one."/>
+        <FIELD NAME="oce_sectionid" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="This is the section_id in a 200 answer."/>
+        <FIELD NAME="oce_student_number" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="This is the student_number in a 200 answer, which is the learner id."/>
+        <FIELD NAME="oce_grade" TYPE="char" LENGTH="20" NOTNULL="false" SEQUENCE="false" COMMENT="This is the grade in a 200 answer."/>
+        <FIELD NAME="oce_completion_date" TYPE="char" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="This is the completion_date in a 200 answer."/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="postingid" TYPE="foreign" FIELDS="postingid" REFTABLE="local_pg_oce_postings" REFFIELDS="id"/>
+      </KEYS>
+    </TABLE>
+    <TABLE NAME="local_pg_oce_complalerts" COMMENT="This table stores the ODL courses already emailed about because no learner can complete them.">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="reason" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="This is sitedisabled, disabled or nocriteria."/>
+        <FIELD NAME="timesent" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="courseid" UNIQUE="true" FIELDS="courseid"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_pg_oce_finalalerts" COMMENT="This table remembers which courses with several tagged finals, or with none, were reported to administrators.">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="tagid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="This is the final tag the report was about."/>
+        <FIELD NAME="kind" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="This is multiple when the course has several tagged finals, or none when an OCE course has no tagged final."/>
+        <FIELD NAME="cmids" TYPE="char" LENGTH="1333" NOTNULL="false" SEQUENCE="false" COMMENT="This is the sorted, comma-separated list of the tagged course module ids that were reported, which is empty when there were none."/>
+        <FIELD NAME="timesent" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="courseid" UNIQUE="true" FIELDS="courseid"/>
+      </INDEXES>
+    </TABLE>
+  </TABLES>
+</XMLDB>
