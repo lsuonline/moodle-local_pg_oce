@@ -314,7 +314,7 @@ class selector {
         }
 
         // Format the total as a letter with the item's own decimals, through the formatter the gradebook uses.
-        $letter = grade_format_gradevalue($finalgrade, $item, false, GRADE_DISPLAY_TYPE_LETTER, $item->get_decimals());
+        $letter = grade_format_gradevalue($finalgrade, $item, true, GRADE_DISPLAY_TYPE_LETTER, $item->get_decimals());
 
         // Turn the formatter's "-" for no matching letter into no letter.
         $letter = trim(strip_tags((string) $letter));
