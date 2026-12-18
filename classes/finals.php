@@ -390,11 +390,9 @@ class finals {
         $text .= $outro . "\n";
         $html .= \html_writer::tag('p', s($outro));
 
-        // Name the site and the number of courses in the subject.
-        $subject = get_string('finals_subject', 'local_pg_oce', (object) [
-            'site' => format_string(get_site()->shortname),
-            'count' => count($courses),
-        ]);
+        // Give the number of courses in the subject, in the singular for one.
+        $count = count($courses);
+        $subject = get_string($count === 1 ? 'finals_subject_one' : 'finals_subject', 'local_pg_oce', $count);
 
         // Send the email to each recipient from the no-reply address, counting the ones that went out.
         $from = \core_user::get_noreply_user();

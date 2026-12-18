@@ -867,6 +867,7 @@ final class poster_test extends \advanced_testcase {
             finals::audit(report::start('audit', false));
             $messages = $sink->get_messages();
             $this->assertCount(1, $messages, "Audit $run");
+            $this->assertSame('Final grade Tagging problems for 2 courses', $messages[0]->subject);
             $body = quoted_printable_decode($messages[0]->body);
             $this->assertStringContainsString('/course/view.php?id=' . $multi->id, $body);
             $this->assertStringContainsString('/mod/quiz/view.php?id=' . $second->cmid, $body);
@@ -878,6 +879,7 @@ final class poster_test extends \advanced_testcase {
         \core_tag_tag::remove_all_item_tags('core', 'course_modules', $second->cmid);
         $sink->clear();
         finals::audit(report::start('audit', false));
+        $this->assertSame('Final grade Tagging problems for 1 course', $sink->get_messages()[0]->subject);
         $body = quoted_printable_decode($sink->get_messages()[0]->body);
         $this->assertStringContainsString('/course/view.php?id=' . $none->id, $body);
         $this->assertDoesNotMatchRegularExpression('#/course/view\.php\?id=' . $multi->id . '(?!\d)#', $body);
@@ -1209,6 +1211,7 @@ final class poster_test extends \advanced_testcase {
             completion_audit::audit(report::start('audit', false));
             $messages = $sink->get_messages();
             $this->assertCount(1, $messages, "Audit $run");
+            $this->assertSame('Course completion not enabled for 2 courses', $messages[0]->subject);
             $body = quoted_printable_decode($messages[0]->body);
             $this->assertStringContainsString('/course/view.php?id=' . $off->id, $body);
             $this->assertStringContainsString('/course/view.php?id=' . $nocriteria->id, $body);
@@ -1218,6 +1221,7 @@ final class poster_test extends \advanced_testcase {
         $DB->set_field('course', 'enablecompletion', 1, ['id' => $off->id]);
         $sink->clear();
         completion_audit::audit(report::start('audit', false));
+        $this->assertSame('Course completion not enabled for 1 course', $sink->get_messages()[0]->subject);
         $body = quoted_printable_decode($sink->get_messages()[0]->body);
         $this->assertDoesNotMatchRegularExpression('#/course/view\.php\?id=' . $off->id . '(?!\d)#', $body);
         $this->assertStringContainsString('/course/view.php?id=' . $nocriteria->id, $body);
