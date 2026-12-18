@@ -55,8 +55,7 @@ $PAGE->set_title($title . ': ' . format_string($course->shortname));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->navbar->add($title, $url);
 
-// Read the submission only from this course, before anything is printed, so a submission id from another course
-// stops the page with an error and is never shown here.
+// Load the submission from this course only, so another course's id errors and is never shown.
 $posting = null;
 if ($postingid) {
     $namefields = \core_user\fields::for_name()->get_sql('u', false, '', '', false)->selects;

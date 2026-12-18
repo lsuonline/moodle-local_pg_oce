@@ -90,8 +90,7 @@ class notifier {
             return true;
         }
 
-        // Read the submissions that still exist, with each course's name and each section's code, and nothing about
-        // the learner.
+        // Read surviving submissions with course names and section codes, and nothing about learners.
         [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'pid');
         [$codesql, $codeparams] = $DB->get_in_or_equal([400, 404], SQL_PARAMS_NAMED, 'http');
         $sql = "SELECT p.id, p.courseid, p.sectionid, p.program, p.source, p.httpcode, p.errorcode, p.message,

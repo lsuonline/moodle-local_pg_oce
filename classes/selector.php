@@ -181,8 +181,7 @@ class selector {
             $params += $userparams;
         }
 
-        // Join each roster row to its learner for the learner id the API knows them by, to its section for the grading
-        // scheme, and to the learner's active Moodle account and active OCE enrollment, ignoring both end dates.
+        // Join learner (learner id), section (scheme), active account and active OCE enrollment, ignoring end dates.
         $sql = "SELECT oe.id, oe.courseid, oe.userid, oe.sectionid, l.learnerid,
                        s.grading_scheme, s.course_code, s.section_number
                   FROM {enrol_oce_enrollments} oe
@@ -501,8 +500,7 @@ class selector {
             'active' => ENROL_USER_ACTIVE,
         ];
 
-        // Join each course to its users with an active OCE enrollment and an active account, whatever the enrollment's
-        // end date, and to its tagged modules and each user's course total.
+        // Join users with active OCE enrollments and accounts (any end date), tagged modules and course totals.
         $from = "FROM {course} c
            INNER JOIN {enrol} e ON e.courseid = c.id AND e.enrol = :enrol AND e.status = :enabled
            INNER JOIN {user_enrolments} ue ON ue.enrolid = e.id AND ue.status = :active
@@ -563,13 +561,10 @@ class selector {
         [$from, $where, $params] = self::base($query);
         $params += ['assign' => 'assign', 'submitted' => 'submitted'];
 
-        // Count a change to the submission or to the course total as being in the window.
-        // Count the course completion time too, so a learner whose course is completed after the window has passed
-        // their submission is still posted once it is complete.
+        // Window on submission, course total or completion time, so a late completion still posts.
         $window = self::window($query->since, ['sub.timemodified', 'gg.timemodified', 'cc.timecompleted'], $params);
 
-        // Find learners whose latest submission to a tagged assignment is submitted, in a completed course,
-        // with a course total of 0 or more.
+        // Find latest submitted tagged assignments in completed courses with a course total of 0 or more.
         $sql = "SELECT c.id AS courseid, c.fullname, c.shortname, u.id AS userid, cm.id AS cmid, sub.timemodified AS finaltime,
                        gg.finalgrade, gg.rawgrademin, gg.rawgrademax
                   $from
@@ -600,13 +595,10 @@ class selector {
         [$from, $where, $params] = self::base($query);
         $params += ['quiz' => 'quiz', 'moditem' => 'mod', 'finished' => 'finished'];
 
-        // Count a new finished attempt or a change to the quiz grade as being in the window.
-        // Count the course completion time too, so a learner whose course is completed after the window has passed
-        // their attempt is still posted once it is complete.
+        // Window on finished attempt, quiz grade or completion time, so a late completion still posts.
         $window = self::window($query->since, ['qa.timefinish', 'qg.timemodified', 'cc.timecompleted'], $params);
 
-        // Find learners with a grade on a tagged quiz, in a completed course, with a course total of 0 or more,
-        // along with the time of their latest finished attempt.
+        // Find tagged quiz grades in completed courses with a course total of 0 or more, plus the last attempt time.
         $sql = "SELECT c.id AS courseid, c.fullname, c.shortname, u.id AS userid, cm.id AS cmid, qa.timefinish,
                        qg.timemodified AS gradetime, gg.finalgrade, gg.rawgrademin, gg.rawgrademax
                   $from
@@ -656,9 +648,7 @@ class selector {
         );
         $params += $stateparams;
 
-        // Count a change to the activity's completion, its grade or the course total as being in the window.
-        // Require a finished course completion that is not waiting to be recalculated, when PD requires completion,
-        // and then count its time in the window too.
+        // Window on activity completion, grade or course total; when PD requires completion, also on its time.
         $completion = '';
         $columns = ['cmc.timemodified', 'fg.timemodified', 'gg.timemodified'];
         if (programs::requires_completion(programs::PD)) {
@@ -668,8 +658,7 @@ class selector {
         }
         $window = self::window($query->since, $columns, $params);
 
-        // Find every learner's grade on each tagged activity, with its completion and the course total, and leave
-        // the threshold to PHP so it can use each grade's own range.
+        // Find grades on tagged activities with completion and course total; PHP applies the threshold per range.
         $sql = "SELECT c.id AS courseid, c.fullname, c.shortname, u.id AS userid, cm.id AS cmid,
                        fg.finalgrade AS ffinal, fg.rawgrademin AS fmin, fg.rawgrademax AS fmax, fg.timemodified AS ftime,
                        cmc.timemodified AS ctime, gg.finalgrade, gg.rawgrademin, gg.rawgrademax

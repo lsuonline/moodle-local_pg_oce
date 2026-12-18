@@ -148,8 +148,7 @@ class api {
             throw new moodle_exception('notconfigured', 'local_pg_oce');
         }
 
-        // Refuse a domain root that is not HTTPS, or that has anything after the host and port, so the token is
-        // always encrypted and the endpoint always decides the path.
+        // Refuse a non-HTTPS root or one with a path, so the token is encrypted and the endpoint owns the path.
         if (
             !preg_match('#^https://[a-z0-9.-]+(:[0-9]{1,5})?$#iD', $settings->root)
                 || !filter_var($settings->root, FILTER_VALIDATE_URL)
@@ -196,8 +195,7 @@ class api {
         // Put plain text where the placeholders are, so only the fixed parts of the path are checked.
         $literal = str_replace([self::SECTION_PLACEHOLDER, self::LEARNER_PLACEHOLDER], 'x', $endpoint);
 
-        // Require a path that starts with a slash and holds only letters, digits, dots, dashes, underscores and slashes,
-        // with no "..", no "//", and no query or fragment.
+        // Allow only a slash-led path of letters, digits, . - _ and /, with no "..", "//", query or fragment.
         return (bool) preg_match('#^/[A-Za-z0-9._/-]+$#D', $literal)
             && !str_contains($literal, '..')
             && !str_contains($literal, '//');
@@ -237,8 +235,7 @@ class api {
             throw new moodle_exception('badlearnerid', 'local_pg_oce', '', s($learnerid));
         }
 
-        // Fill the section id and the encoded learner id into the endpoint, whose placeholders settings() has already
-        // written in their standard spelling.
+        // Fill the section id and encoded learner id into the endpoint's normalized placeholders.
         $path = strtr($settings->endpoint, [
             self::SECTION_PLACEHOLDER => (string) $sectionid,
             self::LEARNER_PLACEHOLDER => rawurlencode($learnerid),
@@ -390,8 +387,7 @@ class api {
             return null;
         }
 
-        // Limit how long each request may take, never follow a redirect, return HTTP errors as answers instead of
-        // exceptions, and refuse a body that is too large.
+        // Cap each request's time and body size, never follow redirects, and return HTTP errors as answers.
         return new \core\http_client([
             'timeout' => $settings->timeout,
             'connect_timeout' => min(10, $settings->timeout),
@@ -500,8 +496,7 @@ class api {
             'completion_date' => null,
         ];
 
-        // Report a request that got no answer as status 0, with the cleaned error as its detail and the id that was
-        // sent as its request id.
+        // Report an unanswered request as status 0, with the cleaned error and the request id sent.
         if ($response['error'] !== '') {
             $result->status = 0;
             $result->detail = self::clean($response['error'], 1000);

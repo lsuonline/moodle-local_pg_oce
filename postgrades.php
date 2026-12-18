@@ -63,8 +63,7 @@ $PAGE->set_title($title . ': ' . format_string($course->shortname));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->navbar->add($title, $url);
 
-// Decide whether this request runs a posting, which needs a known button sent by POST, a valid sesskey and the right
-// to press it, so a link or an image can never start a run.
+// Run only for a known button sent by POST with a valid sesskey and the capability, never from a link.
 $run = in_array($mode, ['recent', 'all'], true) && data_submitted() && confirm_sesskey()
     && ($mode === 'recent' || $canpostall);
 
@@ -104,8 +103,7 @@ $a = (object) [
 ];
 echo html_writer::tag('p', get_string('postgrades_intro_' . $program, 'local_pg_oce', $a));
 
-// Warn when the web service settings would stop every run, naming the setting only to those who can change it, so
-// the service's address is not shown to everyone who can post.
+// Warn when web service settings block every run, naming the setting only to those who can change it.
 $problem = \local_pg_oce\api::settings_problem();
 if ($problem !== null) {
     $message = has_capability('moodle/site:config', context_system::instance())
@@ -113,8 +111,7 @@ if ($problem !== null) {
     echo $OUTPUT->notification($message, 'error');
 }
 
-// Warn when this course cannot be completed and its program requires completion, since none of its grades can be
-// posted until it can.
+// Warn when this course cannot be completed but its program requires completion.
 $completion = \local_pg_oce\output\course_notice::completion_message($course->id);
 if ($completion !== null) {
     echo $OUTPUT->notification($completion, 'warning');

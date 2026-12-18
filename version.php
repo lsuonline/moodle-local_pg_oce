@@ -26,7 +26,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_pg_oce';
-$plugin->version   = 2026121605;
+$plugin->version   = 2026121801;
 
 // The plugin requires Moodle 4.5 or later.
 $plugin->requires  = 2024100700;
@@ -34,7 +34,7 @@ $plugin->requires  = 2024100700;
 // The plugin supports Moodle 4.5 through 5.3.
 $plugin->supported = [405, 503];
 $plugin->maturity  = MATURITY_BETA;
-$plugin->release   = '0.5.0-Exasperated-Eelpout';
+$plugin->release   = '0.5.2-Exasperated-Eelpout';
 
 // The plugin reads the sections, learners, roster and roster status tables of the OCE enrollment plugin.
 $plugin->dependencies = [

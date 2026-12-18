@@ -31,16 +31,9 @@ class observer {
      * @param \core\event\course_deleted $event The event.
      */
     public static function course_deleted(\core\event\course_deleted $event): void {
-        global $DB;
 
-        // Delete the course's grade postings.
+        // Delete the course's grade postings and their attempts.
         poster::delete_postings("courseid = :courseid", ['courseid' => $event->objectid]);
-
-        // Delete what was emailed about the course's completion.
-        $DB->delete_records(completion_audit::TABLE, ['courseid' => $event->objectid]);
-
-        // Delete what was emailed about the course's final tag.
-        $DB->delete_records(finals::TABLE, ['courseid' => $event->objectid]);
     }
 
     /**

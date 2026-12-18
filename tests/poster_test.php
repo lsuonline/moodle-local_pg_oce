@@ -87,8 +87,7 @@ final class poster_test extends \advanced_testcase {
         // Find the student role, which learners are enrolled with.
         $this->studentrole = (int) $DB->get_field('role', 'id', ['shortname' => 'student']);
 
-        // Point the plugin at the fake API with its own token, and give the OCE enrollment plugin a different one that
-        // must never be sent.
+        // Point at the fake API with this plugin's token, and give enrol_oce a different one that must never be sent.
         set_config('domainroot', self::ROOT, 'local_pg_oce');
         set_config('gradeendpoint', api::DEFAULT_ENDPOINT, 'local_pg_oce');
         set_config('token', 'grade-token', 'local_pg_oce');
@@ -107,9 +106,9 @@ final class poster_test extends \advanced_testcase {
         set_config('pdexcludefullname', 'Master ', 'local_pg_oce');
         set_config('pdexcludeshortname', "LCCON.Online\nLCRES.Online", 'local_pg_oce');
 
-        // Create the "Final" tag in the course module collection and choose it.
+        // Create the "Final" tag in the course module collection as a standard tag, and choose it.
         $collection = \core_tag_area::get_collection('core', 'course_modules');
-        $tag = \core_tag_tag::create_if_missing($collection, ['Final'])['final'];
+        $tag = \core_tag_tag::create_if_missing($collection, ['Final'], true)['final'];
         set_config('finaltag', $tag->id, 'local_pg_oce');
 
         // Forget any category map and course total items from an earlier test.
@@ -415,8 +414,7 @@ final class poster_test extends \advanced_testcase {
         $date = $this->ymd($submitted);
         $this->assertSame(['grade' => 'B', 'completion_date' => $date], $call['body']);
 
-        // Check that the submission was stored as accepted for the learner id, with its destination, source and final,
-        // with one attempt, and counted.
+        // Check the submission is stored as accepted with its learner id, destination, source, final and one attempt.
         $row = $DB->get_record(poster::TABLE, ['sectionid' => $sectionid, 'userid' => $user->id], '*', MUST_EXIST);
         $this->assertSame(poster::POSTED, $row->status);
         $this->assertSame(self::LEARNER, $row->learnerid);
@@ -551,8 +549,7 @@ final class poster_test extends \advanced_testcase {
         // Complete the course again for the rest of the test.
         $this->complete($course, $user->id);
 
-        // A learner whose grades, submission and course completion are older than the window is posted only by
-        // "Post all".
+        // A learner whose grades, submission and completion predate the window posts only via "Post all".
         $old = time() - 30 * DAYSECS;
         $DB->set_field('assign_submission', 'timemodified', $old, ['userid' => $user->id]);
         $DB->set_field('course_completions', 'timecompleted', $old, ['userid' => $user->id]);
@@ -845,11 +842,9 @@ final class poster_test extends \advanced_testcase {
     }
 
     /**
-     * Tests the digest email about courses with several tagged finals or none, and that it is not repeated.
+     * Tests that the final tag audit emails every course with a problem in one email, every time, until it is fixed.
      */
-    public function test_final_tag_problems_are_emailed_once(): void {
-        global $DB;
-
+    public function test_final_tag_audit_resends_every_problem(): void {
         // Catch the emails instead of sending them.
         $sink = $this->redirectEmails();
 
@@ -859,50 +854,43 @@ final class poster_test extends \advanced_testcase {
         $this->tag($second->cmid);
         [$none, $untagged] = $this->course($this->odlcat);
         \core_tag_tag::remove_all_item_tags('core', 'course_modules', $untagged->cmid);
-        $this->getDataGenerator()->create_course(['category' => $this->odlcat->id]);
+        $unmapped = $this->getDataGenerator()->create_course(['category' => $this->odlcat->id]);
 
         // Check that a posting run warns but emails no one, which is left to the audit.
         $report = poster::run_scheduled(programs::ODL, false);
         $this->assertCount(2, $report->warnings);
         $this->assertCount(0, $sink->get_messages());
 
-        // Audit once.
+        // Two audits each send one email listing both courses and activities, with no non-OCE course.
+        foreach ([1, 2] as $run) {
+            $sink->clear();
+            finals::audit(report::start('audit', false));
+            $messages = $sink->get_messages();
+            $this->assertCount(1, $messages, "Audit $run");
+            $body = quoted_printable_decode($messages[0]->body);
+            $this->assertStringContainsString('/course/view.php?id=' . $multi->id, $body);
+            $this->assertStringContainsString('/mod/quiz/view.php?id=' . $second->cmid, $body);
+            $this->assertStringContainsString('/course/view.php?id=' . $none->id, $body);
+            $this->assertDoesNotMatchRegularExpression('#/course/view\.php\?id=' . $unmapped->id . '(?!\d)#', $body);
+        }
+
+        // Fix the course with two finals, and check that the next email lists only the course still without one.
+        \core_tag_tag::remove_all_item_tags('core', 'course_modules', $second->cmid);
+        $sink->clear();
         finals::audit(report::start('audit', false));
+        $body = quoted_printable_decode($sink->get_messages()[0]->body);
+        $this->assertStringContainsString('/course/view.php?id=' . $none->id, $body);
+        $this->assertDoesNotMatchRegularExpression('#/course/view\.php\?id=' . $multi->id . '(?!\d)#', $body);
 
-        // Check that the administrators got a digest with the course and both tagged activities, that the course with
-        // no final got its own email with only its link, and that both are remembered.
-        $messages = $sink->get_messages();
-        $this->assertCount(2, $messages);
-        $multibody = quoted_printable_decode($messages[0]->body);
-        $nonebody = quoted_printable_decode($messages[1]->body);
-        $this->assertStringContainsString('/course/view.php?id=' . $multi->id, $multibody);
-        $this->assertStringContainsString('/mod/quiz/view.php?id=' . $second->cmid, $multibody);
-        $this->assertStringContainsString('/course/view.php?id=' . $none->id, $nonebody);
-        $this->assertStringNotContainsString('/mod/', $nonebody);
-        $this->assertEquals(2, $DB->count_records(finals::TABLE));
-
-        // A second audit sends nothing new.
+        // Fix the last course, and check that no email is sent.
+        $this->tag($untagged->cmid);
         $sink->clear();
         finals::audit(report::start('audit', false));
         $this->assertCount(0, $sink->get_messages());
-
-        // Fixing a course forgets it, and a new problem is emailed again.
-        \core_tag_tag::remove_all_item_tags('core', 'course_modules', $second->cmid);
-        $this->tag($untagged->cmid);
-        $third = $this->getDataGenerator()->create_module('page', ['course' => $none->id]);
-        $this->tag($third->cmid);
-        finals::audit(report::start('audit', false));
-
-        // Check that only the new problem was emailed, and that the fixed course was forgotten.
-        $messages = $sink->get_messages();
-        $this->assertCount(1, $messages);
-        $this->assertStringNotContainsString('id=' . $multi->id . "\n", quoted_printable_decode($messages[0]->body));
-        $this->assertFalse($DB->record_exists(finals::TABLE, ['courseid' => $multi->id]));
-        $this->assertSame(finals::MULTIPLE, $DB->get_field(finals::TABLE, 'kind', ['courseid' => $none->id]));
     }
 
     /**
-     * Tests that the audit checks every mapped course whatever its category, and emails a missing final to the contacts.
+     * Tests that the audit checks every mapped course whatever its category, and emails the contacts and administrators.
      */
     public function test_audit_covers_mapped_courses_and_emails_contacts(): void {
         global $DB;
@@ -921,13 +909,83 @@ final class poster_test extends \advanced_testcase {
         $report = report::start('audit', false);
         finals::audit($report);
 
-        // Check that only the contact was emailed, about the course outside the programs, and the missing user noted.
+        // Check the contact and the admin each got the email, and the missing user was noted.
+        $messages = $sink->get_messages();
+        $this->assertEqualsCanonicalizing([$contact->email, get_admin()->email], array_column($messages, 'to'));
+        foreach ($messages as $message) {
+            $this->assertStringContainsString('/course/view.php?id=' . $outside->id, quoted_printable_decode($message->body));
+        }
+        $this->assertStringContainsString('nobody', implode("\n", $report->warnings));
+    }
+
+    /**
+     * Tests that every course missing its final tag goes in one email, not one email per course, every time.
+     */
+    public function test_missing_tags_are_one_email(): void {
+        $sink = $this->redirectEmails();
+
+        // Keep the tag in use, and set up three mapped courses with no tagged final.
+        $this->course($this->odlcat);
+        $missing = [];
+        for ($i = 0; $i < 3; $i++) {
+            [$course, $final] = $this->course($this->odlcat);
+            \core_tag_tag::remove_all_item_tags('core', 'course_modules', $final->cmid);
+            $missing[] = $course;
+        }
+
+        finals::audit(report::start('audit', false));
+
+        // Check that one email lists all three courses.
         $messages = $sink->get_messages();
         $this->assertCount(1, $messages);
-        $this->assertSame($contact->email, $messages[0]->to);
-        $this->assertStringContainsString('/course/view.php?id=' . $outside->id, quoted_printable_decode($messages[0]->body));
-        $this->assertStringContainsString('nobody', implode("\n", $report->warnings));
-        $this->assertSame(finals::NONE, $DB->get_field(finals::TABLE, 'kind', ['courseid' => $outside->id]));
+        $body = quoted_printable_decode($messages[0]->body);
+        foreach ($missing as $course) {
+            $this->assertStringContainsString('/course/view.php?id=' . $course->id, $body);
+        }
+
+        // Check that a fourth course found later is added to the same email with the first three.
+        [$later, $final] = $this->course($this->odlcat);
+        \core_tag_tag::remove_all_item_tags('core', 'course_modules', $final->cmid);
+        $missing[] = $later;
+        $sink->clear();
+        finals::audit(report::start('audit', false));
+        $messages = $sink->get_messages();
+        $this->assertCount(1, $messages);
+        $body = quoted_printable_decode($messages[0]->body);
+        foreach ($missing as $course) {
+            $this->assertStringContainsString('/course/view.php?id=' . $course->id, $body);
+        }
+    }
+
+    /**
+     * Tests that only standard tags can be the final tag.
+     */
+    public function test_final_tag_must_be_standard(): void {
+        global $DB;
+
+        // Set up a learner who qualifies, and a tag that is not standard.
+        [$course, $assign] = $this->odl_learner();
+        $collection = \core_tag_area::get_collection('core', 'course_modules');
+        $loose = \core_tag_tag::create_if_missing($collection, ['Loose'])['loose'];
+        $final = (int) get_config('local_pg_oce', 'finaltag');
+
+        // Check that the setting lists the standard tag but not the other one.
+        $choices = programs::tag_choices();
+        $this->assertArrayHasKey($final, $choices);
+        $this->assertArrayNotHasKey((int) $loose->id, $choices);
+
+        // Check that a chosen tag that stops being standard counts as no tag, so nothing is posted.
+        $DB->set_field('tag', 'isstandard', 0, ['id' => $final]);
+        $this->assertSame(0, programs::final_tagid());
+        $report = poster::run_course($course->id, true, false);
+        $this->assertCount(0, $this->calls);
+        $this->assertNotEmpty($report->errors);
+
+        // Check that it works again once the tag is standard.
+        $DB->set_field('tag', 'isstandard', 1, ['id' => $final]);
+        $this->assertSame($final, programs::final_tagid());
+        poster::run_course($course->id, true, false);
+        $this->assertCount(1, $this->calls);
     }
 
     /**
@@ -1117,8 +1175,7 @@ final class poster_test extends \advanced_testcase {
         global $CFG, $DB;
         $sink = $this->redirectEmails();
 
-        // Set up an ODL course with completion off, one with no criteria, a working one, and a PD course with
-        // completion off, which PD does not need.
+        // ODL courses with completion off, with no criteria, and working, plus a PD course with completion off.
         [$off] = $this->course($this->odlcat);
         $DB->set_field('course', 'enablecompletion', 0, ['id' => $off->id]);
         [$nocriteria] = $this->course($this->odlcat);
@@ -1146,21 +1203,24 @@ final class poster_test extends \advanced_testcase {
         $this->assertStringContainsString('/course/completion.php?id=' . $off->id, $message);
         $this->setAdminUser();
 
-        // Check that the audit emails both once, and forgets a course once it is fixed.
-        finals::audit(report::start('audit', false));
-        $sink->clear();
-        completion_audit::audit(report::start('audit', false));
-        $messages = $sink->get_messages();
-        $this->assertCount(1, $messages);
-        $body = quoted_printable_decode($messages[0]->body);
-        $this->assertStringContainsString('/course/view.php?id=' . $off->id, $body);
-        $this->assertStringContainsString('/course/view.php?id=' . $nocriteria->id, $body);
-        $sink->clear();
-        completion_audit::audit(report::start('audit', false));
-        $this->assertCount(0, $sink->get_messages());
+        // Check that two audits in a row each send one email listing both courses.
+        foreach ([1, 2] as $run) {
+            $sink->clear();
+            completion_audit::audit(report::start('audit', false));
+            $messages = $sink->get_messages();
+            $this->assertCount(1, $messages, "Audit $run");
+            $body = quoted_printable_decode($messages[0]->body);
+            $this->assertStringContainsString('/course/view.php?id=' . $off->id, $body);
+            $this->assertStringContainsString('/course/view.php?id=' . $nocriteria->id, $body);
+        }
+
+        // Check that a fixed course is left out of the next email.
         $DB->set_field('course', 'enablecompletion', 1, ['id' => $off->id]);
+        $sink->clear();
         completion_audit::audit(report::start('audit', false));
-        $this->assertFalse($DB->record_exists(completion_audit::TABLE, ['courseid' => $off->id]));
+        $body = quoted_printable_decode($sink->get_messages()[0]->body);
+        $this->assertDoesNotMatchRegularExpression('#/course/view\.php\?id=' . $off->id . '(?!\d)#', $body);
+        $this->assertStringContainsString('/course/view.php?id=' . $nocriteria->id, $body);
 
         // Check that turning completion off for the site is reported as its own reason.
         $CFG->enablecompletion = 0;
@@ -1189,8 +1249,7 @@ final class poster_test extends \advanced_testcase {
         $this->assertSame('8', $task->get_hour());
         $this->assertSame('0', $task->get_minute());
 
-        // Give one OCE course no tagged final, keeping another tagged so Moodle does not delete the unused tag, and run
-        // the task with its output caught.
+        // Give one OCE course no tagged final, keeping another tagged, and run the task with its output caught.
         $sink = $this->redirectEmails();
         $this->course($this->odlcat);
         [, $untagged] = $this->course($this->odlcat);
@@ -1550,8 +1609,7 @@ final class poster_test extends \advanced_testcase {
     public function test_locked_course_is_skipped(): void {
         global $CFG;
 
-        // Use row locks, since a Postgres advisory lock lets the same connection take it twice, while a real second run
-        // has its own connection.
+        // Use row locks, since Postgres advisory locks are reentrant on one connection.
         $CFG->lock_factory = '\\core\\lock\\db_record_lock_factory';
 
         // Set up a learner who qualifies, and hold the course's lock as another run would.

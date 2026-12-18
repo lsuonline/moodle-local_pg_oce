@@ -61,35 +61,5 @@
         <KEY NAME="postingid" TYPE="foreign" FIELDS="postingid" REFTABLE="local_pg_oce_postings" REFFIELDS="id"/>
       </KEYS>
     </TABLE>
-    <TABLE NAME="local_pg_oce_complalerts" COMMENT="This table stores the ODL courses already emailed about because no learner can complete them.">
-      <FIELDS>
-        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="reason" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="This is sitedisabled, disabled or nocriteria."/>
-        <FIELD NAME="timesent" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-      </FIELDS>
-      <KEYS>
-        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
-      </KEYS>
-      <INDEXES>
-        <INDEX NAME="courseid" UNIQUE="true" FIELDS="courseid"/>
-      </INDEXES>
-    </TABLE>
-    <TABLE NAME="local_pg_oce_finalalerts" COMMENT="This table remembers which courses with several tagged finals, or with none, were reported to administrators.">
-      <FIELDS>
-        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
-        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="tagid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="This is the final tag the report was about."/>
-        <FIELD NAME="kind" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="This is multiple when the course has several tagged finals, or none when an OCE course has no tagged final."/>
-        <FIELD NAME="cmids" TYPE="char" LENGTH="1333" NOTNULL="false" SEQUENCE="false" COMMENT="This is the sorted, comma-separated list of the tagged course module ids that were reported, which is empty when there were none."/>
-        <FIELD NAME="timesent" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-      </FIELDS>
-      <KEYS>
-        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
-      </KEYS>
-      <INDEXES>
-        <INDEX NAME="courseid" UNIQUE="true" FIELDS="courseid"/>
-      </INDEXES>
-    </TABLE>
   </TABLES>
 </XMLDB>

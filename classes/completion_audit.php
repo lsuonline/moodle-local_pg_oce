@@ -24,8 +24,8 @@ namespace local_pg_oce;
  * A course of such a program mapped to an OCE section is reported when course completion is turned off for the site
  * or the course, or when the course has no completion criteria, since then no learner can ever complete it.
  * Posting runs warn about these courses in their log, the course page and the post grades page warn the staff who
- * post grades, and the daily audit emails the site administrators one digest of the courses not reported yet. A
- * course is reported again only when its reason changes, and is forgotten once fixed.
+ * post grades, and the daily audit emails the site administrators every such course in one email, every time it
+ * runs, until the course is fixed.
  *
  * @package    local_pg_oce
  * @copyright  2026 onwards LSU Online & Continuing Education
@@ -33,9 +33,6 @@ namespace local_pg_oce;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class completion_audit {
-    /** @var string The table of courses already emailed about. */
-    public const TABLE = 'local_pg_oce_complalerts';
-
     /** @var string Course completion is turned off for the whole site. */
     public const SITE_DISABLED = 'sitedisabled';
 
@@ -75,8 +72,7 @@ class completion_audit {
         // Keep the courses of programs that require completion that no learner can complete, with the reason.
         $problems = [];
         foreach ($courses as $course) {
-            // Skip a course in no program, in another program than the one asked for, or in a program that does not
-            // require completion.
+            // Skip courses outside the program asked for, or whose program does not require completion.
             $courseprogram = programs::course_program($course);
             if (
                 $courseprogram === null || ($program !== null && $courseprogram !== $program)
@@ -124,54 +120,32 @@ class completion_audit {
     }
 
     /**
-     * Emails the site administrators one digest of the courses not reported yet, and forgets the fixed ones.
+     * Emails the site administrators every course no learner can complete, in one email.
+     *
+     * Every such course is listed each time the audit runs, until it is fixed.
      *
      * @param report $report The run report.
      * @return array<int,\stdClass> Every course no learner can complete, keyed by id.
      */
     public static function audit(report $report): array {
-        global $DB;
 
-        // Find the courses, and what was emailed about them before.
+        // Find the courses.
         $courses = self::problems();
         $report->log(count($courses) . " course(s) needing completion that no learner can complete.");
-        $alerts = $DB->get_records(self::TABLE, null, '', 'courseid, id, reason');
 
-        // Collect the courses not reported with this reason yet.
-        $new = [];
-        foreach ($courses as $id => $course) {
-            if (($alerts[$id]->reason ?? null) !== $course->reason) {
-                $new[$id] = $course;
-            }
-        }
-
-        // Email the new courses, and remember each one with its reason when the email reached someone.
-        if ($new) {
-            if (self::email($new)) {
-                foreach ($new as $id => $course) {
-                    $record = (object) ['courseid' => $id, 'reason' => $course->reason, 'timesent' => time()];
-                    if (isset($alerts[$id])) {
-                        $record->id = $alerts[$id]->id;
-                        $DB->update_record(self::TABLE, $record);
-                    } else {
-                        $DB->insert_record(self::TABLE, $record);
-                    }
-                }
-                $report->log("Emailed the administrators about " . count($new) . " course(s) no learner can complete.");
+        // Email every course in one email, when there are any.
+        if ($courses) {
+            $sent = self::email($courses);
+            if ($sent) {
+                $report->log("Emailed $sent administrator(s) about " . count($courses) . " course(s) no learner can "
+                    . "complete.");
             } else {
-                $report->error('Could not email any administrator about ' . count($new) . ' course(s) no learner can '
-                    . 'complete. They will be tried again on the next audit.');
+                $report->error('Could not email any administrator about ' . count($courses) . ' course(s) no learner '
+                    . 'can complete.');
             }
         }
 
-        // Forget the courses that were fixed, so a new problem is reported again.
-        foreach ($alerts as $id => $alert) {
-            if (!isset($courses[$id])) {
-                $DB->delete_records(self::TABLE, ['id' => $alert->id]);
-            }
-        }
-
-        // Return every course with a problem, new or not.
+        // Return every course with a problem.
         return $courses;
     }
 

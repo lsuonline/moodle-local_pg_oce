@@ -7,7 +7,7 @@ through [enrol_oce](../../enrol/oce).
 - Moodle 4.5 – 5.3
 - PHP 8.3 – 8.5
 - Requires enrol_oce
-- Release 0.5.0-Exasperated-Eelpout
+- Release 0.5.2-Exasperated-Eelpout
 
 ## Install
 
@@ -15,8 +15,9 @@ through [enrol_oce](../../enrol/oce).
 2. Visit Site administration > Notifications.
 3. Under Site administration > Plugins > Local plugins > OCE post grades,
    enter this plugin's **bearer token**, and choose the ODL and PD categories
-   and the **Final** tag. If the site already has a course module tag named
-   "Final", the install picks it for you. The top of the page warns if the web
+   and the **Final** tag. Only **standard** tags are listed. If the site already
+   has a standard course module tag named "Final", the install picks it for
+   you. The top of the page warns if the web
    service settings would stop every run.
 
 Nothing runs from the command line. Grades post from the scheduled tasks and
@@ -349,24 +350,27 @@ The **daily audit** (08:00) checks **every course mapped to an OCE section**,
 whatever its category, plus every course in the ODL and PD categories. Hidden
 and ungraded activities count. Activities being deleted don't.
 
-- Courses with **more than one** tagged activity go to the site admins in one
-  digest, with each course's full name and link and a link to each tagged
-  activity.
-- Each mapped course with **no** tagged activity gets **its own email** with
-  only the course's link. It goes to the users named in enrol_oce's
-  **contacts** setting who are active, or to the site admins when none can be
-  found. A contact that isn't an active user is noted in the task log.
+Every course that fails the check goes into **one email**, sent on **every
+audit** until the course is fixed. The email has two sections:
 
-A course is emailed once for each state. It's emailed again only if its tagged
-activities change, and it's forgotten once it's fixed. If an email reaches no
-one, the task fails so Moodle runs it again.
+- Mapped courses with **no** tagged activity, with each course's full name and
+  link.
+- Courses with **more than one** tagged activity, with each course's full name
+  and link and a link to each tagged activity.
+
+The email goes to the users named in enrol_oce's **contacts** setting who are
+active, and to the site admins. A contact that isn't an active user is noted in
+the task log. If the email reaches no one, the task fails so Moodle runs it
+again.
 
 Staff who can post grades also see a **warning on the course page** of a mapped
 course with no tagged final, or with several (each linked).
 
-Moodle deletes a tag that is not a standard tag once nothing carries it.
-Making **Final** a standard tag (Site administration > Appearance > Manage
-tags) keeps it, and this plugin's setting, from disappearing.
+The final tag must be a **standard** tag (Site administration > Appearance >
+Manage tags), because Moodle deletes a tag that isn't standard once nothing
+carries it, which would turn posting off. The setting only lists standard tags.
+If the chosen tag stops being standard, posting stops with a "no final tag"
+error until it's standard again or another tag is chosen.
 
 ## Course completion
 
@@ -384,9 +388,9 @@ These courses are reported before anyone waits on a grade:
 - Posting runs and course buttons warn in their log.
 - Staff who can post grades see a warning, with a link to the course's
   completion settings, on the course page and on the post grades page.
-- The daily audit emails the site admins one digest of the courses not
-  reported yet, each with its reason and links. A course is emailed again
-  only if its reason changes, and is forgotten once it's fixed.
+- The daily audit emails the site admins **one email** listing every such
+  course, each with its reason and links. It's sent on **every audit** until
+  each course is fixed.
 
 When **PD requires course completion** is off, PD courses aren't checked.
 
@@ -421,11 +425,16 @@ When **PD requires course completion** is off, PD courses aren't checked.
 | --- | --- | --- |
 | `local_pg_oce_postings` | One row per submission | Section, learner id, final, source, destination hash, grade, completion date, outcome, HTTP status, error code, message, OCE request id, attempts, when the admins were emailed, the grade and date OCE stores |
 | `local_pg_oce_attempts` | One row per request | The submission, attempt number, time, HTTP status, code, detail, both request ids, and the fields of a 200 answer |
-| `local_pg_oce_finalalerts` | `courseid` | The tag, the kind of problem and the tagged course module ids last emailed |
-| `local_pg_oce_complalerts` | `courseid` | The completion problem last emailed |
 
 Deleting a course removes its rows from every table, and deleting a user
 removes their submissions and attempts.
+
+### Upgrading from 0.5.1
+
+The upgrade drops `local_pg_oce_finalalerts` and `local_pg_oce_complalerts`.
+The audits no longer remember which courses they already reported. It also
+makes the chosen final tag a standard tag, since only standard tags can be
+chosen from now on, so posting carries on without choosing it again.
 
 ### Upgrading from 0.3.0
 

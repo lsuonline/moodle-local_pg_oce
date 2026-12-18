@@ -55,8 +55,7 @@ function xmldb_local_pg_oce_upgrade($oldversion) {
                 IGNORE_MULTIPLE
             );
 
-            // Store it, or clear the old student number when the roster row is gone, and mark the row to be sent
-            // again, since 0.1.0 sent it to the student number's URL instead of the learner id's.
+            // Store it (or clear it when the roster row is gone) and resend, since 0.1.0 used the student number URL.
             $DB->update_record('local_pg_oce_postings', (object) [
                 'id' => $row->id,
                 'learnerid' => $learnerid ?: null,
@@ -101,8 +100,7 @@ function xmldb_local_pg_oce_upgrade($oldversion) {
             $dbman->add_index($table, $plain);
         }
 
-        // Read the grade settings, which name the destination of the rows already stored, or leave the destination
-        // unset when they are unusable, so those grades are sent again and OCE says whether it holds them.
+        // Read the destination for stored rows, or leave it unset when unusable so OCE confirms on resend.
         try {
             $settings = \local_pg_oce\api::settings();
         } catch (\moodle_exception $e) {
@@ -122,8 +120,7 @@ function xmldb_local_pg_oce_upgrade($oldversion) {
             }
             $DB->set_field('local_pg_oce_postings', 'destination', $destination, ['id' => $row->id]);
 
-            // Add the grade OCE accepted as its own row, when the row now shows a later attempt instead, and when an
-            // interrupted run of this step has not already added it.
+            // Keep OCE's accepted grade as its own row when a later attempt replaced it, unless already added.
             $kept = $hasposted && $DB->record_exists('local_pg_oce_postings', ['sectionid' => $row->sectionid,
                 'userid' => $row->userid, 'status' => 'posted', 'timecreated' => $row->timeposted]);
             if ($hasposted && (int) $row->timeposted > 0 && $row->status !== 'posted' && !$kept) {
@@ -168,8 +165,7 @@ function xmldb_local_pg_oce_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026121603, 'local', 'pg_oce');
     }
 
-    // Keep each attempt's answer in its own table, keep the grade and date OCE stores, and count only 200 as posted,
-    // from 0.4.0 on.
+    // From 0.4.0: attempts get their own table, OCE's grade and date are kept, and only 200 counts as posted.
     if ($oldversion < 2026121604) {
         // Add the columns for the grade and date OCE answered that it stores.
         $table = new xmldb_table('local_pg_oce_postings');
@@ -216,8 +212,7 @@ function xmldb_local_pg_oce_upgrade($oldversion) {
             $dbman->create_table($complalerts);
         }
 
-        // Mark as failed every submission stored as posted with an answer other than 200, since only 200 means OCE
-        // stored the grade, so the next run can send it again.
+        // Mark non-200 "posted" submissions as failed so the next run resends them.
         $message = $DB->sql_concat(
             "'Marked as failed by the 0.4.0 upgrade, because OCE answered HTTP '",
             'httpcode',
@@ -231,6 +226,26 @@ function xmldb_local_pg_oce_upgrade($oldversion) {
 
         // Mark this upgrade step as done.
         upgrade_plugin_savepoint(true, 2026121604, 'local', 'pg_oce');
+    }
+
+    // From 0.5.2: drop the alert tables, since audits resend every problem, and require a standard final tag.
+    if ($oldversion < 2026121801) {
+        foreach (['local_pg_oce_finalalerts', 'local_pg_oce_complalerts'] as $name) {
+            $table = new xmldb_table($name);
+            if ($dbman->table_exists($table)) {
+                $dbman->drop_table($table);
+            }
+        }
+
+        // Make the chosen final tag standard so posting continues without choosing it again.
+        $tagid = (int) get_config('local_pg_oce', 'finaltag');
+        $collection = \core_tag_area::get_collection('core', 'course_modules');
+        if ($tagid > 0 && $DB->record_exists('tag', ['id' => $tagid, 'tagcollid' => $collection, 'isstandard' => 0])) {
+            $DB->set_field('tag', 'isstandard', 1, ['id' => $tagid]);
+        }
+
+        // Mark this upgrade step as done.
+        upgrade_plugin_savepoint(true, 2026121801, 'local', 'pg_oce');
     }
 
     // Report that the upgrade worked.

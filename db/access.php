@@ -38,8 +38,7 @@ $capabilities = [
         ],
     ],
 
-    // Managers can read a course's submission history and each attempt's answer from OCE. Viewing it also needs
-    // moodle/grade:viewall, since the history shows every learner's grade.
+    // Managers can view a course's history and OCE answers; it also needs moodle/grade:viewall.
     'local/pg_oce:viewhistory' => [
         'captype' => 'read',
         'contextlevel' => CONTEXT_COURSE,

@@ -131,8 +131,7 @@ class poster {
         // Warn about the courses whose final tag is missing or used more than once, and block the latter.
         $blocked = finals::blocked(finals::check($program, $report));
 
-        // Warn about the courses no learner can complete, when the program requires completion, since their grades
-        // can never be posted.
+        // Warn about courses no learner can complete when completion is required, since they can never post.
         if (programs::requires_completion($program)) {
             completion_audit::check($report, $program);
         }
@@ -193,8 +192,7 @@ class poster {
         // Warn about this course's final tag problem, if it has one, and block it when it has more than one tagged final.
         $blocked = finals::blocked(finals::check($program, $report, $courseid));
 
-        // Warn when this course cannot be completed and its program requires completion, since none of its grades
-        // can be posted then.
+        // Warn when this course cannot be completed but its program requires completion.
         if (programs::requires_completion($program)) {
             completion_audit::check($report, $program, $courseid);
         }
@@ -348,8 +346,7 @@ class poster {
             return $plan;
         }
 
-        // Read the settings, which name the destination, or plan without destinations when they are unusable,
-        // as a preview may.
+        // Read the destination settings, or plan without destinations when unusable, as a preview may.
         try {
             $settings = api::settings();
         } catch (\moodle_exception $e) {
@@ -409,8 +406,7 @@ class poster {
                     'destination' => '',
                 ];
 
-                // Refuse a learner or grade that cannot be sent, such as a missing learner record or a grade outside the
-                // section's grading scheme.
+                // Refuse an unsendable learner or grade, such as a missing learner record or an off-scheme grade.
                 $refusal = self::refusal($program, $c->grade, $section);
                 if ($refusal !== null) {
                     $plan->items[] = self::item($refusal->status, $posting, null, $refusal->message, $refusal->errorcode);
@@ -718,8 +714,7 @@ class poster {
             return [];
         }
 
-        // Read the learners' roster rows again, the grades OCE confirmed since the run was planned, and, when the
-        // program requires it, which learners still have a finished course completion.
+        // Re-read roster rows, grades OCE confirmed since planning, and finished completions when required.
         $userids = array_values(array_unique(array_map('intval', array_column($postings, 'userid'))));
         $roster = selector::roster([$courseid], $userids);
         $confirmed = $resend ? [] : self::confirmed([$courseid]);
@@ -749,8 +744,7 @@ class poster {
                 continue;
             }
 
-            // Drop a learner whose course completion was removed or is being recalculated, since a grade is never
-            // sent before the course is complete.
+            // Drop learners whose completion was removed or is recalculating; grades never post before completion.
             if ($mustcomplete && !isset($completed[(int) $posting->userid])) {
                 $report->log("  Not sending {$posting->label} for user {$posting->userid}: the course is no longer "
                     . "complete for this learner.");
@@ -797,8 +791,7 @@ class poster {
             $report->log("  Posted $what.$ref");
             $message = '';
 
-            // Warn when OCE stores a different date or grade, as it does when the same grade was posted earlier with
-            // another date.
+            // Warn when OCE stores a different date or grade, as when the grade was posted earlier on another date.
             $stored = ($result->grade ?? $posting->grade) . ' ' . ($result->completion_date ?? $posting->completion_date);
             if ($stored !== "{$posting->grade} {$posting->completion_date}") {
                 $message = "OCE stores $stored.";

@@ -24,7 +24,7 @@
  */
 
 /**
- * Chooses a tag named "Final" as the final tag when the site already has one for course modules.
+ * Chooses a standard tag named "Final" as the final tag when the site already has one for course modules.
  *
  * @return bool Always true.
  */
@@ -34,8 +34,8 @@ function xmldb_local_pg_oce_install() {
     // Find the tag collection that course module tags are stored in.
     $collection = \core_tag_area::get_collection('core', 'course_modules');
 
-    // Look for a tag named "Final" in it, since tag names are stored in lower case.
-    $tagid = $DB->get_field('tag', 'id', ['name' => 'final', 'tagcollid' => $collection]);
+    // Look for a standard tag named "final" (names are stored lower case).
+    $tagid = $DB->get_field('tag', 'id', ['name' => 'final', 'tagcollid' => $collection, 'isstandard' => 1]);
 
     // Choose that tag as the final tag when it exists, and leave the setting empty otherwise.
     if ($tagid) {

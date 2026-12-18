@@ -22,10 +22,8 @@ namespace local_pg_oce;
  * A course is reported when it has more than one activity carrying the final tag, or when it is mapped to
  * an OCE section but has no activity carrying the tag. A course with more than one is also blocked, so none of
  * its grades are posted until only one activity carries the tag. Posting runs warn about and block these courses
- * in their own log. The daily audit checks every mapped course whatever its category, emails the site
- * administrators one digest of courses with several tagged finals, and emails the OCE enrollment plugin's contacts
- * once for each course with none. A course is reported again only when its tagged activities change, and it is
- * forgotten once it is fixed.
+ * in their own log. The daily audit checks every mapped course whatever its category, and emails every course with
+ * a problem in one email, every time it runs, until the course is fixed.
  *
  * @package    local_pg_oce
  * @copyright  2026 onwards LSU Online & Continuing Education
@@ -33,9 +31,6 @@ namespace local_pg_oce;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class finals {
-    /** @var string The table of courses already reported. */
-    public const TABLE = 'local_pg_oce_finalalerts';
-
     /** @var string The kind of problem where a course has more than one tagged final. */
     public const MULTIPLE = 'multiple';
 
@@ -80,22 +75,19 @@ class finals {
     }
 
     /**
-     * Checks every course mapped to an OCE section, and every course in either program, and emails the problems not
-     * yet reported.
+     * Checks every course mapped to an OCE section, and every course in either program, and emails every course with a
+     * final tag problem in one email.
      *
      * Mapped courses are checked whatever their category, so a course in a category neither program selects is still
-     * caught. Courses with more than one tagged final go to the site administrators in one digest. Each course with
-     * no tagged final gets its own email, with only the course's link, to the OCE enrollment plugin's contacts, or to
-     * the site administrators when no contact can be found.
+     * caught. Every course with no tagged final, and every course with more than one, is listed each time the audit
+     * runs, until it is fixed. The email goes to the OCE enrollment plugin's contacts and to the site administrators.
      *
      * @param report $report The run report.
      * @return array<int,\stdClass> Every course with a problem, keyed by id, each with kind and cmids.
      */
     public static function audit(report $report): array {
-        global $DB;
 
-        // Stop when there is no final tag, since no course can be checked against it. This is only a warning, so the
-        // task does not keep retrying until the setting is fixed.
+        // Without a final tag nothing can be checked; warn only, so the task does not retry.
         $tagid = programs::final_tagid();
         if ($tagid <= 0) {
             $report->warn(get_string('nofinaltag', 'local_pg_oce'));
@@ -112,78 +104,21 @@ class finals {
         }
         $report->log(count($courses) . " course(s) with a final tag problem.");
 
-        // Read what was emailed about courses before.
-        $alerts = $DB->get_records(self::TABLE, null, '', 'courseid, id, tagid, kind, cmids');
-
-        // Collect the problems that have not been reported in this state, by kind.
-        $new = [self::MULTIPLE => [], self::NONE => []];
-        foreach ($courses as $id => $course) {
-            // Skip a course that was already emailed about with the same kind of problem, activities and tag.
-            $alert = $alerts[$id] ?? null;
-            $same = $alert && $alert->kind === $course->kind && (string) $alert->cmids === implode(',', $course->cmids)
-                && (int) $alert->tagid === $tagid;
-            if (!$same) {
-                $new[$course->kind][$id] = $course;
-            }
+        // Send nothing when every course has exactly one tagged final.
+        if (!$courses) {
+            return [];
         }
 
-        // Email the administrators one digest of the courses with several tagged finals.
-        $reported = [];
-        if ($new[self::MULTIPLE]) {
-            if (self::email($new[self::MULTIPLE], $tagid, get_admins())) {
-                $reported += $new[self::MULTIPLE];
-                $report->log("Emailed the administrators about " . count($new[self::MULTIPLE])
-                    . " course(s) with several tagged finals.");
-            } else {
-                $report->error('Could not email any administrator about ' . count($new[self::MULTIPLE])
-                    . ' course(s) with several tagged finals. They will be tried again on the next audit.');
-            }
+        // Email every course with a problem in one email, to the contacts and the site administrators.
+        $recipients = self::contacts($report) + get_admins();
+        $sent = self::email($courses, $tagid, $recipients);
+        if ($sent) {
+            $report->log("Emailed $sent recipient(s) about " . count($courses) . " course(s) with a final tag problem.");
+        } else {
+            $report->error('Could not email anyone about ' . count($courses) . ' course(s) with a final tag problem.');
         }
 
-        // Email the contacts one email for each course with no tagged final.
-        $contacts = $new[self::NONE] ? self::contacts($report) : [];
-        foreach ($new[self::NONE] as $id => $course) {
-            if (self::email([$id => $course], $tagid, $contacts)) {
-                $reported[$id] = $course;
-            } else {
-                $report->error("Could not email anyone about course $id, which has no tagged final. It will be tried "
-                    . "again on the next audit.");
-            }
-        }
-        if ($new[self::NONE]) {
-            $report->log("Emailed about " . count(array_intersect_key($reported, $new[self::NONE]))
-                . " course(s) with no tagged final.");
-        }
-
-        // Remember each emailed course and its state, so it is not emailed again until the state changes.
-        foreach ($reported as $id => $course) {
-            // Describe the state that was emailed.
-            $record = (object) [
-                'courseid' => $id,
-                'tagid' => $tagid,
-                'kind' => $course->kind,
-                'cmids' => implode(',', $course->cmids),
-                'timesent' => time(),
-            ];
-
-            // Replace the course's earlier record when it has one, or add one.
-            if (isset($alerts[$id])) {
-                $record->id = $alerts[$id]->id;
-                $DB->update_record(self::TABLE, $record);
-            } else {
-                $DB->insert_record(self::TABLE, $record);
-            }
-        }
-
-        // Forget the courses that were reported before but are fixed or no longer checked, so a new problem is
-        // reported again.
-        foreach ($alerts as $id => $alert) {
-            if (!isset($courses[$id])) {
-                $DB->delete_records(self::TABLE, ['id' => $alert->id]);
-            }
-        }
-
-        // Return every course with a problem, new or not.
+        // Return every course with a problem.
         return $courses;
     }
 
@@ -244,7 +179,7 @@ class finals {
     }
 
     /**
-     * Returns the active users named in the OCE enrollment plugin's contacts setting, or the site administrators.
+     * Returns the active users named in the OCE enrollment plugin's contacts setting.
      *
      * @param report $report The run report, which notes a contact that cannot be found.
      * @return \stdClass[] The recipients, keyed by user id.
@@ -266,8 +201,8 @@ class finals {
             }
         }
 
-        // Fall back to the site administrators when no contact could be found.
-        return $recipients ?: get_admins();
+        // Return the contacts found, which may be none.
+        return $recipients;
     }
 
     /**

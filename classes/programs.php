@@ -184,8 +184,8 @@ class programs {
     /**
      * Returns the id of the tag that marks a final activity.
      *
-     * @return int The tag id, or 0 when none is chosen, the chosen tag no longer exists, or it is in a tag
-     *     collection that course modules do not use.
+     * @return int The tag id, or 0 when none is chosen, the chosen tag no longer exists, it is in a tag
+     *     collection that course modules do not use, or it is not a standard tag.
      */
     public static function final_tagid(): int {
         global $DB;
@@ -198,9 +198,9 @@ class programs {
             return 0;
         }
 
-        // Treat a deleted tag, or one that course modules can never carry, as no tag.
+        // A deleted, uncarriable or non-standard tag counts as no tag; Moodle never deletes standard tags.
         $collection = \core_tag_area::get_collection(self::TAG_COMPONENT, self::TAG_ITEMTYPE);
-        if (!$DB->record_exists('tag', ['id' => $tagid, 'tagcollid' => $collection])) {
+        if (!$DB->record_exists('tag', ['id' => $tagid, 'tagcollid' => $collection, 'isstandard' => 1])) {
             return 0;
         }
 
@@ -253,7 +253,7 @@ class programs {
     }
 
     /**
-     * Lists the tags a course module can carry, for the "Final tag" setting.
+     * Lists the standard tags a course module can carry, for the "Final tag" setting.
      *
      * @return array<int|string,string> The tag names keyed by id, after an empty choice.
      */
@@ -271,8 +271,8 @@ class programs {
         // Find the tag collection that course module tags are stored in.
         $collection = \core_tag_area::get_collection(self::TAG_COMPONENT, self::TAG_ITEMTYPE);
 
-        // List every tag in that collection by its display name.
-        $tags = $DB->get_records('tag', ['tagcollid' => $collection], 'rawname', 'id, rawname');
+        // List every standard tag in that collection by its display name, since Moodle never deletes a standard tag.
+        $tags = $DB->get_records('tag', ['tagcollid' => $collection, 'isstandard' => 1], 'rawname', 'id, rawname');
         foreach ($tags as $tag) {
             $choices[(int) $tag->id] = $tag->rawname;
         }
