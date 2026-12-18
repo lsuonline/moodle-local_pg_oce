@@ -892,9 +892,9 @@ final class poster_test extends \advanced_testcase {
     }
 
     /**
-     * Tests that the audit checks every mapped course whatever its category, and emails the contacts and administrators.
+     * Tests that the audit checks every mapped course whatever its category, and never emails enrol_oce's contacts.
      */
-    public function test_audit_covers_mapped_courses_and_emails_contacts(): void {
+    public function test_audit_covers_mapped_courses_and_ignores_contacts(): void {
         global $DB;
         $sink = $this->redirectEmails();
 
@@ -904,20 +904,16 @@ final class poster_test extends \advanced_testcase {
         [$outside, $untagged] = $this->course($other);
         \core_tag_tag::remove_all_item_tags('core', 'course_modules', $untagged->cmid);
 
-        // Name an active contact, and one who does not exist.
-        $contact = $this->getDataGenerator()->create_user(['username' => 'ocecontact']);
-        set_config('contacts', 'OCEContact, nobody', 'enrol_oce');
+        // Name an active enrol_oce contact, who must not be emailed.
+        $this->getDataGenerator()->create_user(['username' => 'ocecontact']);
+        set_config('contacts', 'ocecontact', 'enrol_oce');
 
-        $report = report::start('audit', false);
-        finals::audit($report);
+        finals::audit(report::start('audit', false));
 
-        // Check the contact and the admin each got the email, and the missing user was noted.
+        // Check that only the admin got the email, and it lists the course outside the programs.
         $messages = $sink->get_messages();
-        $this->assertEqualsCanonicalizing([$contact->email, get_admin()->email], array_column($messages, 'to'));
-        foreach ($messages as $message) {
-            $this->assertStringContainsString('/course/view.php?id=' . $outside->id, quoted_printable_decode($message->body));
-        }
-        $this->assertStringContainsString('nobody', implode("\n", $report->warnings));
+        $this->assertSame([get_admin()->email], array_column($messages, 'to'));
+        $this->assertStringContainsString('/course/view.php?id=' . $outside->id, quoted_printable_decode($messages[0]->body));
     }
 
     /**

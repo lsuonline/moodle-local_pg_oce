@@ -80,8 +80,8 @@ class finals {
      *
      * Mapped courses are checked whatever their category, so a course in a category neither program selects is still
      * caught. Every course with no tagged final, and every course with more than one, is listed each time the audit
-     * runs, until it is fixed. The email goes to the OCE enrollment plugin's contacts and to the users chosen in the
-     * "Final tag email recipients" setting, or the site administrators when no one is chosen.
+     * runs, until it is fixed. The email goes to the users chosen in the "Final tag email recipients" setting, or the
+     * site administrators when no one is chosen.
      *
      * @param report $report The run report.
      * @return array<int,\stdClass> Every course with a problem, keyed by id, each with kind and cmids.
@@ -110,8 +110,8 @@ class finals {
             return [];
         }
 
-        // Email every course with a problem in one email, to the contacts and the chosen recipients (or the admins).
-        $recipients = self::contacts($report) + notifier::recipients('finalsrecipients');
+        // Email every course with a problem in one email, to the chosen recipients (or the admins).
+        $recipients = notifier::recipients('finalsrecipients');
         $sent = self::email($courses, $tagid, $recipients);
         if ($sent) {
             $report->log("Emailed $sent recipient(s) about " . count($courses) . " course(s) with a final tag problem.");
@@ -177,33 +177,6 @@ class finals {
 
         // Return the courses with a problem.
         return $problems;
-    }
-
-    /**
-     * Returns the active users named in the OCE enrollment plugin's contacts setting.
-     *
-     * @param report $report The run report, which notes a contact that cannot be found.
-     * @return \stdClass[] The recipients, keyed by user id.
-     */
-    public static function contacts(report $report): array {
-        global $CFG, $DB;
-
-        // Read each user name in the setting, which may be separated by commas, semicolons or spaces.
-        $recipients = [];
-        $setting = trim((string) get_config('enrol_oce', 'contacts'));
-        foreach (preg_split('/[\s,;]+/', $setting, -1, PREG_SPLIT_NO_EMPTY) as $username) {
-            // Keep an active local user with that user name, and note one that cannot be found.
-            $user = $DB->get_record('user', ['username' => \core_text::strtolower($username),
-                'mnethostid' => $CFG->mnet_localhost_id, 'deleted' => 0, 'suspended' => 0]);
-            if ($user) {
-                $recipients[$user->id] = $user;
-            } else {
-                $report->warn("The OCE enrollment contact \"$username\" is not an active user.");
-            }
-        }
-
-        // Return the contacts found, which may be none.
-        return $recipients;
     }
 
     /**

@@ -7,7 +7,7 @@ through [enrol_oce](../../enrol/oce).
 - Moodle 4.5 – 5.3
 - PHP 8.3 – 8.5
 - Requires enrol_oce
-- Release 0.6.0-Flabbergasted-Fossa
+- Release 0.6.1-Flabbergasted-Fossa
 
 ## Install
 
@@ -360,11 +360,9 @@ audit** until the course is fixed. The email has two sections:
 - Courses with **more than one** tagged activity, with each course's full name
   and link and a link to each tagged activity.
 
-The email goes to the users named in enrol_oce's **contacts** setting who are
-active, and to the active users chosen in **Final tag email recipients**. When
-no one usable is chosen there, the site admins get it instead. A contact that
-isn't an active user is noted in the task log. If the email reaches no one, the task fails so Moodle runs it
-again.
+The email goes to the active users chosen in **Final tag email recipients**, or
+the site admins when no one usable is chosen. If the email reaches no one, the
+task fails so Moodle runs it again.
 
 Staff who can post grades also see a **warning on the course page** of a mapped
 course with no tagged final, or with several (each linked).
@@ -404,7 +402,7 @@ Each problem email has its own list, chosen by searching users by name:
 
 | Setting | Email |
 | --- | --- |
-| Final tag email recipients | Daily final tag audit (plus enrol_oce's contacts) |
+| Final tag email recipients | Daily final tag audit |
 | Course completion email recipients | Daily course completion audit |
 | Refused grade email recipients | Refused grades (400) and unknown sections (404), after each run |
 
@@ -446,6 +444,11 @@ every list. A suspended user stays chosen but isn't emailed.
 
 Deleting a course removes its rows from every table, and deleting a user
 removes their submissions and attempts.
+
+### Upgrading from 0.6.0
+
+enrol_oce's **contacts** setting is no longer read. Choose anyone who should
+still get the final tag email in **Final tag email recipients**.
 
 ### Upgrading from 0.5.x
 
