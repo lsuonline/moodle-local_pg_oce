@@ -125,16 +125,22 @@ $tagged = [];
 if ($tagid <= 0) {
     echo $OUTPUT->notification(get_string('nofinaltag', 'local_pg_oce'), 'error');
 } else {
-
     // Find the course modules in this course that carry the tag.
     $modinfo = get_fast_modinfo($course);
-    $cmids = $DB->get_fieldset_sql(
-        "SELECT ti.itemid
-           FROM {tag_instance} ti
-           JOIN {course_modules} cm ON cm.id = ti.itemid
-          WHERE ti.tagid = :tagid AND ti.component = :component AND ti.itemtype = :itemtype AND cm.course = :courseid",
-        ['tagid' => $tagid, 'component' => programs::TAG_COMPONENT, 'itemtype' => programs::TAG_ITEMTYPE,
-            'courseid' => $course->id]);
+    $sql = "SELECT ti.itemid
+              FROM {tag_instance} ti
+        INNER JOIN {course_modules} cm ON cm.id = ti.itemid
+             WHERE ti.tagid = :tagid
+               AND ti.component = :component
+               AND ti.itemtype = :itemtype
+               AND cm.course = :courseid";
+    $params = [
+        'tagid' => $tagid,
+        'component' => programs::TAG_COMPONENT,
+        'itemtype' => programs::TAG_ITEMTYPE,
+        'courseid' => $course->id,
+    ];
+    $cmids = $DB->get_fieldset_sql($sql, $params);
 
     // Name each tagged activity that is not being deleted, with a link when it has a page.
     foreach ($cmids as $cmid) {
@@ -160,7 +166,6 @@ if ($tagid <= 0) {
 
 // Show the preview and the buttons until a run has been confirmed.
 if (!$run) {
-
     // Say why nothing was posted when the press came from a stale preview.
     if ($stale) {
         echo $OUTPUT->notification(get_string('previewstale', 'local_pg_oce'), 'warning');
@@ -180,7 +185,6 @@ if (!$run) {
         echo html_writer::tag('p', get_string('preview_' . $which, 'local_pg_oce', $counts[poster::SEND]));
     }
     foreach ([poster::BLOCKED, poster::INVALID, poster::NOSECTION] as $action) {
-
         // Take the larger count of the two buttons, since "Post all grades" looks at more learners.
         $largest = 0;
         foreach ($previews as $counts) {
@@ -198,13 +202,20 @@ if (!$run) {
         echo html_writer::start_div('d-flex gap-2 mb-3');
 
         // Offer "Post recent grades" to everyone who can see the page.
-        echo $OUTPUT->single_button(new moodle_url($url, ['mode' => 'recent', 'sesskey' => sesskey(), 'previewkey' => $key]),
-            get_string('postrecent', 'local_pg_oce'), 'post', ['type' => single_button::BUTTON_PRIMARY]);
+        echo $OUTPUT->single_button(
+            new moodle_url($url, ['mode' => 'recent', 'sesskey' => sesskey(), 'previewkey' => $key]),
+            get_string('postrecent', 'local_pg_oce'),
+            'post',
+            ['type' => single_button::BUTTON_PRIMARY]
+        );
 
         // Offer "Post all grades" only to users who may post every grade.
         if ($canpostall) {
-            echo $OUTPUT->single_button(new moodle_url($url, ['mode' => 'all', 'sesskey' => sesskey(), 'previewkey' => $key]),
-                get_string('postall', 'local_pg_oce'), 'post');
+            echo $OUTPUT->single_button(
+                new moodle_url($url, ['mode' => 'all', 'sesskey' => sesskey(), 'previewkey' => $key]),
+                get_string('postall', 'local_pg_oce'),
+                'post'
+            );
         }
         echo html_writer::end_div();
     }

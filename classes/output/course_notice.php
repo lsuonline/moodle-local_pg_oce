@@ -14,7 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-
 namespace local_pg_oce\output;
 
 use local_pg_oce\finals;
@@ -33,7 +32,6 @@ use local_pg_oce\programs;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class course_notice {
-
     /**
      * Adds the warning to the page's notifications before its headers are sent.
      *
@@ -49,8 +47,10 @@ class course_notice {
 
         // Do nothing outside a course's main page.
         $context = $PAGE->context;
-        if (!$context || $context->contextlevel !== CONTEXT_COURSE || (int) $context->instanceid === SITEID
-                || !str_starts_with((string) $PAGE->pagetype, 'course-view')) {
+        if (
+            !$context || $context->contextlevel !== CONTEXT_COURSE || (int) $context->instanceid === SITEID
+                || !str_starts_with((string) $PAGE->pagetype, 'course-view')
+        ) {
             return;
         }
 
@@ -72,8 +72,10 @@ class course_notice {
         global $DB;
 
         // Show nothing to users who cannot post the course's grades, or in a course not mapped to an OCE section.
-        if (!has_capability('local/pg_oce:postgrades', $context)
-                || !$DB->record_exists('enrol_oce_sections', ['courseid' => $courseid])) {
+        if (
+            !has_capability('local/pg_oce:postgrades', $context)
+                || !$DB->record_exists('enrol_oce_sections', ['courseid' => $courseid])
+        ) {
             return null;
         }
 

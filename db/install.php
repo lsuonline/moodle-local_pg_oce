@@ -23,8 +23,6 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Chooses a tag named "Final" as the final tag when the site already has one for course modules.
  *

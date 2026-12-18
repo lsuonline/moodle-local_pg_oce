@@ -14,7 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-
 namespace local_pg_oce;
 
 /**
@@ -33,7 +32,6 @@ namespace local_pg_oce;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class notifier {
-
     /** @var int The most submissions listed in one email. */
     public const PER_EMAIL = 100;
 
@@ -50,7 +48,6 @@ class notifier {
         $outcome = (object) ['sent' => 0, 'queued' => 0];
 
         foreach (get_admins() as $admin) {
-
             // Send the administrator every chunk, and remember the chunks that did not go out.
             $missed = [];
             foreach (array_chunk($ids, self::PER_EMAIL) as $chunk) {
@@ -100,8 +97,8 @@ class notifier {
         $sql = "SELECT p.id, p.courseid, p.sectionid, p.program, p.source, p.httpcode, p.errorcode, p.message,
                        p.requestid, p.timecreated, c.fullname AS coursename, s.course_code, s.section_number
                   FROM {local_pg_oce_postings} p
-                  JOIN {course} c ON c.id = p.courseid
-             LEFT JOIN {enrol_oce_sections} s ON s.sectionid = p.sectionid
+            INNER JOIN {course} c ON c.id = p.courseid
+            LEFT JOIN  {enrol_oce_sections} s ON s.sectionid = p.sectionid
                  WHERE p.id $insql
                    AND p.httpcode $codesql
               ORDER BY c.fullname, p.sectionid, p.id";
@@ -118,7 +115,6 @@ class notifier {
         $items = '';
 
         foreach ($rows as $row) {
-
             // Link to the submission in the course's history, which checks the reader's access.
             $url = (new \moodle_url('/local/pg_oce/history.php', ['courseid' => $row->courseid, 'postingid' => $row->id]))
                 ->out(false);

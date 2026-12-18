@@ -14,7 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-
 namespace local_pg_oce\output;
 
 /**
@@ -26,7 +25,6 @@ namespace local_pg_oce\output;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class history {
-
     /**
      * Checks whether a user may read a course's submission history.
      *
@@ -84,8 +82,8 @@ class history {
         $namefields = \core_user\fields::for_name()->get_sql('u', false, '', '', false)->selects;
         $sql = "SELECT p.*, s.course_code, s.section_number, $namefields
                   FROM {local_pg_oce_postings} p
-                  JOIN {user} u ON u.id = p.userid
-             LEFT JOIN {enrol_oce_sections} s ON s.sectionid = p.sectionid
+            INNER JOIN {user} u ON u.id = p.userid
+            LEFT JOIN  {enrol_oce_sections} s ON s.sectionid = p.sectionid
                  WHERE p.courseid = :courseid
               ORDER BY p.timemodified DESC, p.id DESC";
         $rows = $DB->get_records_sql($sql, ['courseid' => $courseid], $page * $perpage, $perpage);
@@ -107,7 +105,6 @@ class history {
 
         // Add one row per submission, escaping every value that came from Moodle or the API.
         foreach ($rows as $row) {
-
             // Link the time to the submission's response log.
             $logurl = new \moodle_url('/local/pg_oce/history.php', ['courseid' => $courseid, 'postingid' => $row->id]);
 
@@ -180,7 +177,6 @@ class history {
             get_string('responselog_returned', 'local_pg_oce'),
         ];
         foreach ($attempts as $a) {
-
             // Show the fields of a 200 answer together.
             $returned = '';
             if ($a->oce_sectionid !== null || $a->oce_grade !== null) {

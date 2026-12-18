@@ -25,7 +25,6 @@ namespace local_pg_oce;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class report {
-
     /** @var string[] The outcomes that are counted, in the order the summary lists them. */
     public const OUTCOMES = ['posted', 'exists', 'unchanged', 'notenrolled', 'invalid', 'badrequest', 'notfound', 'failed',
         'nosection', 'blocked', 'unsent'];

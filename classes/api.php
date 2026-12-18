@@ -42,12 +42,11 @@ require_once($GLOBALS['CFG']->libdir . '/filelib.php');
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class api {
-
     /** @var string The default domain root. */
     public const DEFAULT_ROOT = 'https://somewhere.over.rainbow';
 
     /** @var string The default grade endpoint. */
-    public const DEFAULT_ENDPOINT = '/api/moodle/v1/sections/{id}/grades/{student_number}/';
+    public const DEFAULT_ENDPOINT = '/api/something/version/yep/{id}/grades/{student_number}/';
 
     /** @var string The placeholder the endpoint uses for the OCE section id. */
     public const SECTION_PLACEHOLDER = '{id}';
@@ -151,8 +150,10 @@ class api {
 
         // Refuse a domain root that is not HTTPS, or that has anything after the host and port, so the token is
         // always encrypted and the endpoint always decides the path.
-        if (!preg_match('#^https://[a-z0-9.-]+(:[0-9]{1,5})?$#iD', $settings->root)
-                || !filter_var($settings->root, FILTER_VALIDATE_URL)) {
+        if (
+            !preg_match('#^https://[a-z0-9.-]+(:[0-9]{1,5})?$#iD', $settings->root)
+                || !filter_var($settings->root, FILTER_VALIDATE_URL)
+        ) {
             throw new moodle_exception('baddomainroot', 'local_pg_oce', '', s($settings->root));
         }
 
@@ -185,8 +186,10 @@ class api {
     public static function endpoint_ok(string $endpoint): bool {
 
         // Require exactly one of each placeholder.
-        if (substr_count($endpoint, self::SECTION_PLACEHOLDER) !== 1
-                || substr_count($endpoint, self::LEARNER_PLACEHOLDER) !== 1) {
+        if (
+            substr_count($endpoint, self::SECTION_PLACEHOLDER) !== 1
+                || substr_count($endpoint, self::LEARNER_PLACEHOLDER) !== 1
+        ) {
             return false;
         }
 
@@ -271,21 +274,27 @@ class api {
      *
      * @param \stdClass $settings The settings from settings().
      * @param \core\http_client|null $client The client from client(), or null when the unit tests replaced it.
-     * @param array<int|string,\stdClass> $grades The grades, keyed by any key.
+     * @param \stdClass[] $grades The grades, keyed by any key.
      * @param int $concurrency The largest number of requests to have open at once.
      * @return array<int|string,\stdClass> Each result under the same key, as describe() returns it, with transient
      *     (true when the request is worth sending again) added.
      */
-    public static function put_round(\stdClass $settings, ?\core\http_client $client, array $grades,
-            int $concurrency): array {
+    public static function put_round(
+        \stdClass $settings,
+        ?\core\http_client $client,
+        array $grades,
+        int $concurrency
+    ): array {
 
         // Build each request, so it has exactly the same URL, body and idempotency key in every round.
         $requests = [];
         foreach ($grades as $key => $grade) {
             $requests[$key] = (object) [
                 'url' => self::url($settings, (int) $grade->sectionid, (string) $grade->learnerid),
-                'body' => json_encode(['grade' => $grade->grade, 'completion_date' => $grade->completion_date],
-                    JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+                'body' => json_encode(
+                    ['grade' => $grade->grade, 'completion_date' => $grade->completion_date],
+                    JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES
+                ),
                 'headers' => self::headers($settings->token, (string) $grade->idempotencykey, bin2hex(random_bytes(16))),
             ];
         }
@@ -293,7 +302,6 @@ class api {
         // Send every request, and read each answer.
         $results = [];
         foreach (self::send_many($client, $requests, max(1, $concurrency)) as $key => $response) {
-
             // Count the request.
             self::$requests++;
 
@@ -404,7 +412,7 @@ class api {
      * stopped it, under the request's key.
      *
      * @param \core\http_client|null $client The client, or null when the transport is set.
-     * @param array<int|string,\stdClass> $requests The requests, each with url, body and headers.
+     * @param \stdClass[] $requests The requests, each with url, body and headers.
      * @param int $concurrency The largest number of requests to have open at once.
      * @return array<int|string,array> The responses under the same keys, each with status, body and error.
      */
@@ -414,7 +422,6 @@ class api {
         // Use the replacement transport when one was set, which is how the unit tests run.
         if ($client === null) {
             foreach ($requests as $key => $r) {
-
                 // Ask the replacement for an answer, and read it the same way as a real one.
                 $response = call_user_func(self::$transport, 'PUT', $r->url, $r->headers, $r->body);
                 $responses[$key] = [
@@ -511,7 +518,6 @@ class api {
         }
 
         if (is_object($data)) {
-
             // Keep the API's error code, such as not_enrolled, when it is a plain code.
             if (isset($data->code) && is_scalar($data->code) && preg_match('/^[A-Za-z0-9_.-]{1,50}$/D', (string) $data->code)) {
                 $result->code = (string) $data->code;
@@ -618,8 +624,13 @@ class api {
      * @param int $uploaded The bytes sent so far.
      * @return int 1 to stop the transfer, or 0 to go on.
      */
-    public static function limit_body(mixed $handle, int $downloadtotal, int $downloaded, int $uploadtotal,
-            int $uploaded): int {
+    public static function limit_body(
+        mixed $handle,
+        int $downloadtotal,
+        int $downloaded,
+        int $uploadtotal,
+        int $uploaded
+    ): int {
 
         // Stop once more than the largest accepted answer has arrived.
         return $downloaded > self::MAX_BODY_BYTES ? 1 : 0;

@@ -14,7 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-
 namespace local_pg_oce;
 
 /**
@@ -39,7 +38,6 @@ namespace local_pg_oce;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class poster {
-
     /** @var string The postings table, which holds one row per submission. */
     public const TABLE = 'local_pg_oce_postings';
 
@@ -202,8 +200,15 @@ class poster {
         }
 
         // Post the course's grades, sending again those OCE already holds.
-        self::run($report, $program, $all ? null : time() - $days * DAYSECS, $courseid, true, $blocked,
-            $all ? self::SOURCE_ALL : self::SOURCE_RECENT);
+        self::run(
+            $report,
+            $program,
+            $all ? null : time() - $days * DAYSECS,
+            $courseid,
+            true,
+            $blocked,
+            $all ? self::SOURCE_ALL : self::SOURCE_RECENT
+        );
 
         // End the log with the summary.
         $report->log($report->summary());
@@ -362,7 +367,6 @@ class poster {
         $timezone = \core_date::get_server_timezone_object();
 
         foreach ($candidates as $key => $c) {
-
             // Describe the learner by course and user, for the items that have no section yet.
             $base = (object) [
                 'courseid' => $c->courseid,
@@ -390,7 +394,6 @@ class poster {
 
             // Plan the grade once for each of the learner's sections.
             foreach ($sections[$key] as $section) {
-
                 // Describe this posting with everything that is sent and stored.
                 $posting = (object) [
                     'courseid' => $c->courseid,
@@ -446,8 +449,15 @@ class poster {
      * @param int[] $blocked The courses with more than one tagged final, whose grades are not posted.
      * @param string $source What started the run, which is one of the SOURCE_ constants.
      */
-    public static function run(report $report, string $program, ?int $since, ?int $courseid, bool $resend,
-            array $blocked = [], string $source = self::SOURCE_SCHEDULED): void {
+    public static function run(
+        report $report,
+        string $program,
+        ?int $since,
+        ?int $courseid,
+        bool $resend,
+        array $blocked = [],
+        string $source = self::SOURCE_SCHEDULED
+    ): void {
 
         // Work out what to do with each learner and section, and count the learners who qualified.
         $plan = self::plan($program, $since, $courseid, $resend, $blocked);
@@ -470,7 +480,6 @@ class poster {
             $where = isset($p->label) ? "{$p->label} for user {$p->userid}" : $who;
 
             if ($item->action === self::BLOCKED) {
-
                 // Count the blocked learner, and name each blocked course once in the log.
                 $report->count(self::BLOCKED);
                 if (!isset($blockedcourses[$p->courseid])) {
@@ -479,23 +488,19 @@ class poster {
                         . "activity tagged as the final.");
                 }
             } else if ($item->action === self::NOSECTION) {
-
                 // Count and log a learner with no OCE section that counts.
                 $report->log("  Skipped $who: no OCE section that is enrolled or expired.");
                 $report->count(self::NOSECTION);
             } else if ($item->action === self::UNCHANGED) {
-
                 // Count a grade OCE already holds, and warn when it changed in Moodle after this plugin posted it.
                 $report->count(self::UNCHANGED);
                 self::warn_changed($report, $p, $item->previous, $where);
             } else if ($item->action === self::FAILED || $item->action === self::INVALID) {
-
                 // Log, store and count a grade that is refused before sending.
                 $report->error("$where: {$item->message}");
                 self::record($p, $item->action, 0, $item->errorcode, $item->message, 0);
                 $report->count($item->action);
             } else {
-
                 // Give the posting its idempotency key, and queue it under its course.
                 $p->idempotencykey = "pg-oce-{$p->sectionid}-{$p->learnerid}-$runstamp";
                 $p->attempts = 0;
@@ -518,7 +523,6 @@ class poster {
         $factory = \core\lock\lock_config::get_lock_factory('local_pg_oce');
 
         foreach ($tosend as $id => $postings) {
-
             // Leave the rest unsent once the run has stopped.
             if ($report->aborted !== '') {
                 self::count_unsent($report, $postings);
@@ -556,14 +560,20 @@ class poster {
      * @param int $courseid The course id.
      * @param \stdClass[] $postings The course's postings to send.
      */
-    private static function send(report $report, \stdClass $settings, ?\core\http_client $client, int $tagid,
-            bool $resend, int $courseid, array $postings): void {
+    private static function send(
+        report $report,
+        \stdClass $settings,
+        ?\core\http_client $client,
+        int $tagid,
+        bool $resend,
+        int $courseid,
+        array $postings
+    ): void {
 
         // Read how many requests may be open at once.
         $concurrency = max(1, (int) get_config('local_pg_oce', 'concurrency'));
 
         foreach (array_chunk($postings, max(1, self::$batchsize)) as $batch) {
-
             // Leave the rest unsent once the run has stopped.
             if ($report->aborted !== '') {
                 self::count_unsent($report, $batch);
@@ -577,7 +587,6 @@ class poster {
             $exhausted = 0;
 
             for ($round = 1; $pending && $round <= api::MAX_ATTEMPTS; $round++) {
-
                 // Wait a little longer before each round of retries.
                 if ($round > 1) {
                     api::backoff($round - 1);
@@ -586,13 +595,19 @@ class poster {
                 // Check again that the course has the same final and each learner still qualifies.
                 $eligible = self::recheck($report, $tagid, $resend, $courseid, $pending);
                 foreach (array_diff_key($pending, $eligible) as $i => $posting) {
-
                     // Record a learner who was already tried in this run, so the last failed attempt is not lost.
                     if ($posting->attempts > 0) {
                         $message = 'Not sent again, because the learner or the course no longer qualifies. '
                             . $last[$i]->detail;
-                        self::record($posting, self::FAILED, $last[$i]->status, $last[$i]->code, $message,
-                            $posting->attempts, $last[$i]->requestid);
+                        self::record(
+                            $posting,
+                            self::FAILED,
+                            $last[$i]->status,
+                            $last[$i]->code,
+                            $message,
+                            $posting->attempts,
+                            $last[$i]->requestid
+                        );
                         $report->count(self::FAILED);
                     }
                 }
@@ -607,7 +622,6 @@ class poster {
                 try {
                     $results = api::put_round($settings, $client, $pending, $concurrency);
                 } catch (\Throwable $e) {
-
                     // Count the round as failed and stop the run when the requests could not be sent at all.
                     $report->error('Could not send grades: ' . $e->getMessage());
                     $report->counts[self::FAILED] += count($pending);
@@ -682,7 +696,7 @@ class poster {
      * @param int $tagid The final tag id the run started with.
      * @param bool $resend True when grades OCE already holds may be sent again.
      * @param int $courseid The course id.
-     * @param array<int,\stdClass> $postings The postings, keyed by their place in the batch.
+     * @param \stdClass[] $postings The postings, keyed by their place in the batch.
      * @return array<int,\stdClass> The postings that may be sent, under the same keys.
      */
     private static function recheck(report $report, int $tagid, bool $resend, int $courseid, array $postings): array {
@@ -714,7 +728,6 @@ class poster {
 
         $eligible = [];
         foreach ($postings as $i => $posting) {
-
             // Find the learner's roster row in this section, if it still counts.
             $section = null;
             foreach ($roster[$courseid . ':' . $posting->userid] ?? [] as $candidate) {
@@ -724,8 +737,10 @@ class poster {
             }
 
             // Drop a learner whose roster row no longer counts, changed learner, or no longer accepts the grade.
-            if ($section === null || $section->learnerid !== $posting->learnerid
-                    || self::refusal($posting->program, $posting->grade, $section) !== null) {
+            if (
+                $section === null || $section->learnerid !== $posting->learnerid
+                    || self::refusal($posting->program, $posting->grade, $section) !== null
+            ) {
                 $report->log("  Not sending {$posting->label} for user {$posting->userid}: the learner no longer "
                     . "qualifies in this section.");
                 if ($posting->attempts === 0) {
@@ -778,7 +793,6 @@ class poster {
         $message = $result->detail;
 
         if ($status === self::POSTED) {
-
             // Log the accepted grade, and keep no message unless OCE stores something other than what was sent.
             $report->log("  Posted $what.$ref");
             $message = '';
@@ -791,19 +805,25 @@ class poster {
                 $report->warn("OCE accepted $what but stores $stored.$ref");
             }
         } else if ($status === self::EXISTS || $status === self::NOTENROLLED) {
-
             // Log a conflict as skipped, with OCE's reason, since it is not something to fix in Moodle.
             $report->log("  Skipped $what: HTTP 409 {$result->code}: {$result->detail}$ref");
         } else {
-
             // Log every other answer as an error, with its code and reason.
             $report->error("Could not post $what: HTTP {$result->status}"
                 . ($result->code ? " {$result->code}" : '') . ": {$result->detail}$ref");
         }
 
         // Store the submission with OCE's request id and, for a 200, the grade and date OCE stores, and count it.
-        $id = self::record($posting, $status, $result->status, $result->code, $message, $posting->attempts,
-            $result->requestid, $status === self::POSTED ? $result : null);
+        $id = self::record(
+            $posting,
+            $status,
+            $result->status,
+            $result->code,
+            $message,
+            $posting->attempts,
+            $result->requestid,
+            $status === self::POSTED ? $result : null
+        );
         $report->count($status);
 
         // Queue a bad request or an unknown section for the administrators, unless the same problem was already emailed.
@@ -823,8 +843,11 @@ class poster {
         global $DB;
 
         // Look for an emailed submission with the same grade, date and answer to the same destination.
-        $select = 'destination = :destination AND grade = :grade AND completion_date = :completion_date
-                   AND httpcode = :httpcode AND timeemailed > 0';
+        $select = "destination = :destination
+               AND grade = :grade
+               AND completion_date = :completion_date
+               AND httpcode = :httpcode
+               AND timeemailed > 0";
         $params = [
             'destination' => $posting->destination,
             'grade' => $posting->grade,
@@ -834,9 +857,9 @@ class poster {
 
         // Match the error code too, or its absence.
         if ($result->code === null) {
-            $select .= ' AND errorcode IS NULL';
+            $select .= " AND errorcode IS NULL";
         } else {
-            $select .= ' AND errorcode = :errorcode';
+            $select .= " AND errorcode = :errorcode";
             $params['errorcode'] = $result->code;
         }
 
@@ -1014,8 +1037,13 @@ class poster {
      * @param string|null $errorcode The error code to store with a refused grade, or null.
      * @return \stdClass The item.
      */
-    private static function item(string $action, \stdClass $posting, ?\stdClass $previous = null, string $message = '',
-            ?string $errorcode = null): \stdClass {
+    private static function item(
+        string $action,
+        \stdClass $posting,
+        ?\stdClass $previous = null,
+        string $message = '',
+        ?string $errorcode = null
+    ): \stdClass {
 
         // Keep everything the run needs to log, store and send the posting.
         return (object) [
@@ -1046,8 +1074,13 @@ class poster {
         foreach (array_chunk($courseids, 500) as $chunk) {
             [$insql, $params] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'cid');
             [$statussql, $statusparams] = $DB->get_in_or_equal([self::POSTED, self::EXISTS], SQL_PARAMS_NAMED, 'st');
-            $rs = $DB->get_recordset_select(self::TABLE, "courseid $insql AND status $statussql AND destination IS NOT NULL",
-                $params + $statusparams, 'id ASC', 'id, destination, status, grade, completion_date');
+            $rs = $DB->get_recordset_select(
+                self::TABLE,
+                "courseid $insql AND status $statussql AND destination IS NOT NULL",
+                $params + $statusparams,
+                'id ASC',
+                'id, destination, status, grade, completion_date'
+            );
 
             // Keep the latest accepted submission, or the first "already posted" one when none was accepted.
             foreach ($rs as $row) {
@@ -1081,8 +1114,16 @@ class poster {
      * @param \stdClass|null $accepted The 200 result, whose grade and date OCE stores, or null.
      * @return int The id of the row stored or refreshed.
      */
-    private static function record(\stdClass $posting, string $status, int $httpcode, ?string $errorcode,
-            string $message, int $attempts, ?string $requestid = null, ?\stdClass $accepted = null): int {
+    private static function record(
+        \stdClass $posting,
+        string $status,
+        int $httpcode,
+        ?string $errorcode,
+        string $message,
+        int $attempts,
+        ?string $requestid = null,
+        ?\stdClass $accepted = null
+    ): int {
         global $DB;
 
         // Use one time for every time field of this record.
@@ -1113,12 +1154,20 @@ class poster {
 
         // Refresh the learner's latest row in the section instead of adding one, when it is the same unsent refusal.
         if ($attempts === 0) {
-            $latest = $DB->get_records(self::TABLE, ['sectionid' => $record->sectionid, 'userid' => $record->userid],
-                'id DESC', 'id, status, grade, completion_date, message, attempts', 0, 1);
+            $latest = $DB->get_records(
+                self::TABLE,
+                ['sectionid' => $record->sectionid, 'userid' => $record->userid],
+                'id DESC',
+                'id, status, grade, completion_date, message, attempts',
+                0,
+                1
+            );
             $latest = reset($latest);
-            if ($latest && (int) $latest->attempts === 0 && $latest->status === $status && $latest->grade === $record->grade
+            if (
+                $latest && (int) $latest->attempts === 0 && $latest->status === $status && $latest->grade === $record->grade
                     && $latest->completion_date === $record->completion_date
-                    && (string) $latest->message === $record->message) {
+                    && (string) $latest->message === $record->message
+            ) {
                 $DB->set_field(self::TABLE, 'timemodified', $now, ['id' => $latest->id]);
                 return (int) $latest->id;
             }
@@ -1161,8 +1210,11 @@ class poster {
         global $DB;
 
         // Delete the attempts of the matching submissions first, then the submissions.
-        $DB->delete_records_select(self::ATTEMPTS_TABLE, "postingid IN (SELECT id FROM {" . self::TABLE . "} WHERE $select)",
-            $params);
+        $DB->delete_records_select(
+            self::ATTEMPTS_TABLE,
+            "postingid IN (SELECT id FROM {local_pg_oce_postings} WHERE $select)",
+            $params
+        );
         $DB->delete_records_select(self::TABLE, $select, $params);
     }
 }

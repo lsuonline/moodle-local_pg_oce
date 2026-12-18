@@ -25,7 +25,6 @@ namespace local_pg_oce\event;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class grades_posted extends \core\event\base {
-
     /**
      * Sets the event's basic properties.
      */

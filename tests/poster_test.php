@@ -21,6 +21,11 @@ defined('MOODLE_INTERNAL') || die();
 global $CFG;
 require_once($CFG->libdir . '/gradelib.php');
 
+#[\PHPUnit\Framework\Attributes\CoversClass(poster::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(selector::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(api::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(finals::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(programs::class)]
 /**
  * Tests who is posted, what is posted and how API answers are recorded, against a fake OCE API.
  *
@@ -34,13 +39,7 @@ require_once($CFG->libdir . '/gradelib.php');
  * @covers     \local_pg_oce\finals
  * @covers     \local_pg_oce\programs
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(poster::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(selector::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(api::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(finals::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(programs::class)]
 final class poster_test extends \advanced_testcase {
-
     /** @var string The fake API's domain root. */
     private const ROOT = 'https://api.example.com';
 
@@ -169,7 +168,7 @@ final class poster_test extends \advanced_testcase {
 
         // Accept the grade otherwise, answering with what OCE stores.
         $sent = json_decode($body, true);
-        preg_match('#/sections/(\d+)/#', $url, $section);
+        preg_match('#/(\d+)/grades/#', $url, $section);
         return ['status' => 200, 'error' => '', 'body' => json_encode(['section_id' => (int) $section[1],
             'student_number' => $learnerid, 'grade' => $sent['grade'], 'completion_date' => $sent['completion_date']])] + $echo;
     }
@@ -205,8 +204,12 @@ final class poster_test extends \advanced_testcase {
      * @param string $scheme The section's grading scheme.
      * @return array The course, the final's module instance and the section id.
      */
-    private function course(\stdClass $category, string $modname = 'assign', array $course = [],
-            string $scheme = 'letter'): array {
+    private function course(
+        \stdClass $category,
+        string $modname = 'assign',
+        array $course = [],
+        string $scheme = 'letter'
+    ): array {
         global $DB;
 
         // Create the course with completion on and a completion criterion, and its final out of 100, tagged as the final.
@@ -338,12 +341,17 @@ final class poster_test extends \advanced_testcase {
         global $DB;
 
         // Find every grade item in the course.
-        $itemids = $DB->get_fieldset_select('grade_items', 'id', 'courseid = ?', [$course->id]);
+        $itemids = $DB->get_fieldset_select('grade_items', 'id', "courseid = ?", [$course->id]);
 
         // Set the time of each of the learner's grades in those items.
         [$insql, $params] = $DB->get_in_or_equal($itemids);
-        $DB->set_field_select('grade_grades', 'timemodified', $time, "userid = ? AND itemid $insql",
-            array_merge([$userid], $params));
+        $DB->set_field_select(
+            'grade_grades',
+            'timemodified',
+            $time,
+            "userid = ? AND itemid $insql",
+            array_merge([$userid], $params)
+        );
     }
 
     /**
@@ -397,7 +405,7 @@ final class poster_test extends \advanced_testcase {
         $this->assertCount(1, $this->calls);
         $call = $this->calls[0];
         $this->assertSame('PUT', $call['method']);
-        $this->assertSame(self::ROOT . "/api/moodle/v1/sections/$sectionid/grades/" . self::LEARNER . '/', $call['url']);
+        $this->assertSame(self::ROOT . "/api/something/version/yep/$sectionid/grades/" . self::LEARNER . '/', $call['url']);
         $this->assertStringNotContainsString('S-' . $user->id, $call['url']);
         $this->assertSame('Bearer grade-token', $call['headers']['Authorization']);
         $this->assertSame('application/json', $call['headers']['Content-Type']);
@@ -793,8 +801,10 @@ final class poster_test extends \advanced_testcase {
         global $DB;
 
         // Set up a PD learner in a "Master" course inside a subcategory of the PD category.
-        $sub = $DB->get_record('course_categories',
-            ['id' => $this->getDataGenerator()->create_category(['parent' => $this->pdcat->id])->id]);
+        $sub = $DB->get_record(
+            'course_categories',
+            ['id' => $this->getDataGenerator()->create_category(['parent' => $this->pdcat->id])->id]
+        );
         [$course, $assign, $sectionid] = $this->course($sub, 'assign', ['fullname' => 'Master copy'], 'pass_fail');
         $user = $this->learner($course, $sectionid, 'P-2');
         $this->grade($course, 'assign', $assign, $user->id, 90);
@@ -1054,10 +1064,12 @@ final class poster_test extends \advanced_testcase {
         $this->assertSame($attempts[2]->oce_completion_date, $posting->oce_completion_date);
 
         // Check that the response log shows every attempt, and deleting the course removes them.
-        $this->assertStringContainsString($attempts[1]->requestid, output\history::response_log(
-            $DB->get_record_sql('SELECT p.*, u.firstname, u.lastname, u.firstnamephonetic, u.lastnamephonetic,
-                                        u.middlename, u.alternatename, NULL AS course_code, NULL AS section_number
-                                   FROM {local_pg_oce_postings} p JOIN {user} u ON u.id = p.userid')));
+        $sql = "SELECT p.*, u.firstname, u.lastname, u.firstnamephonetic, u.lastnamephonetic,
+                       u.middlename, u.alternatename, NULL AS course_code, NULL AS section_number
+                  FROM {local_pg_oce_postings} p
+            INNER JOIN {user} u ON u.id = p.userid";
+        $log = output\history::response_log($DB->get_record_sql($sql));
+        $this->assertStringContainsString($attempts[1]->requestid, $log);
         delete_course($posting->courseid, false);
         $this->assertSame(0, $DB->count_records(poster::ATTEMPTS_TABLE));
     }
@@ -1237,7 +1249,7 @@ final class poster_test extends \advanced_testcase {
      * Sets a course's own grade letters, replacing Moodle's defaults for that course.
      *
      * @param \stdClass $course The course.
-     * @param array<string,float> $letters The lower boundary of each letter, keyed by letter.
+     * @param float[] $letters The lower boundary of each letter, keyed by letter.
      */
     private function course_letters(\stdClass $course, array $letters): void {
         global $DB;
@@ -1438,7 +1450,7 @@ final class poster_test extends \advanced_testcase {
         // Check that the grade is still sent to the learner's section.
         poster::run_scheduled(programs::ODL, false);
         $this->assertCount(1, $this->calls);
-        $this->assertStringContainsString("/sections/$sectionid/grades/", $this->calls[0]['url']);
+        $this->assertStringContainsString("/yep/$sectionid/grades/", $this->calls[0]['url']);
 
         // Check that a learner whose roster status OCE changed to "expired" is posted too.
         [$course2, , , $user2] = $this->odl_learner(90, 'L-EXPIRED');
@@ -1675,7 +1687,10 @@ final class poster_test extends \advanced_testcase {
         $report = poster::run_scheduled(programs::ODL, false);
         $this->assertSame(1, $report->counts['unchanged']);
         $this->assertSame(poster::EXISTS, $DB->get_field_sql(
-            'SELECT status FROM {local_pg_oce_postings} WHERE userid = ? ORDER BY id DESC', [$user->id], IGNORE_MULTIPLE));
+            "SELECT status FROM {local_pg_oce_postings} WHERE userid = ? ORDER BY id DESC",
+            [$user->id],
+            IGNORE_MULTIPLE
+        ));
     }
 
     /**
@@ -1751,7 +1766,7 @@ final class poster_test extends \advanced_testcase {
 
         // Check that the working settings pass, and that the {learnerid} spelling is accepted.
         $this->assertNull(api::settings_problem());
-        set_config('gradeendpoint', '/api/moodle/v1/sections/{sectionid}/grades/{learnerid}/', 'local_pg_oce');
+        set_config('gradeendpoint', '/api/something/version/yep/{sectionid}/grades/{learnerid}/', 'local_pg_oce');
         $this->assertNull(api::settings_problem());
 
         // Check that a plain HTTP root and a root with a path are refused.
@@ -1762,9 +1777,11 @@ final class poster_test extends \advanced_testcase {
         set_config('domainroot', self::ROOT, 'local_pg_oce');
 
         // Check that endpoints with a missing, doubled or unsafe part are refused.
-        foreach (['/sections/{id}/grades/', '/sections/{id}/{id}/grades/{student_number}/',
-                '/sections/{id}/../grades/{student_number}/', '/sections/{id}/grades/{student_number}/?x=1',
-                'sections/{id}/grades/{student_number}/'] as $endpoint) {
+        foreach (
+            ['/yep/{id}/grades/', '/yep/{id}/{id}/grades/{student_number}/',
+                '/yep/{id}/../grades/{student_number}/', '/yep/{id}/grades/{student_number}/?x=1',
+                'yep/{id}/grades/{student_number}/'] as $endpoint
+        ) {
             set_config('gradeendpoint', $endpoint, 'local_pg_oce');
             $this->assertNotNull(api::settings_problem(), $endpoint);
         }

@@ -27,7 +27,6 @@ namespace local_pg_oce\admin;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class setting_percent extends \admin_setting_configtext {
-
     /**
      * Accepts only a number from 0 to 100.
      *

@@ -28,7 +28,6 @@ namespace local_pg_oce;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class programs {
-
     /** @var string The online distance learning program, which posts letter grades. */
     public const ODL = 'odl';
 
@@ -91,7 +90,6 @@ class programs {
         // Read every category with its path, which lists its parents from the top down.
         $categories = $DB->get_records('course_categories', null, '', 'id, path');
         foreach ($categories as $category) {
-
             // Turn the path into category ids, starting with the category itself and going up to the top.
             $path = array_reverse(array_map('intval', array_filter(explode('/', (string) $category->path))));
 

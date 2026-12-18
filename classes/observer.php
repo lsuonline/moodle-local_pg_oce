@@ -25,7 +25,6 @@ namespace local_pg_oce;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class observer {
-
     /**
      * Removes a deleted course's postings and final tag reports.
      *
@@ -35,7 +34,7 @@ class observer {
         global $DB;
 
         // Delete the course's grade postings.
-        poster::delete_postings('courseid = :courseid', ['courseid' => $event->objectid]);
+        poster::delete_postings("courseid = :courseid", ['courseid' => $event->objectid]);
 
         // Delete what was emailed about the course's completion.
         $DB->delete_records(completion_audit::TABLE, ['courseid' => $event->objectid]);
@@ -52,6 +51,6 @@ class observer {
     public static function user_deleted(\core\event\user_deleted $event): void {
 
         // Delete the user's grade postings in every course.
-        poster::delete_postings('userid = :userid', ['userid' => $event->objectid]);
+        poster::delete_postings("userid = :userid", ['userid' => $event->objectid]);
     }
 }

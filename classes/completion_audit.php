@@ -14,7 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-
 namespace local_pg_oce;
 
 /**
@@ -34,7 +33,6 @@ namespace local_pg_oce;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class completion_audit {
-
     /** @var string The table of courses already emailed about. */
     public const TABLE = 'local_pg_oce_complalerts';
 
@@ -61,27 +59,29 @@ class completion_audit {
         $params = ['siteid' => SITEID];
         $only = '';
         if ($courseid !== null) {
-            $only = 'AND c.id = :onlycourse';
+            $only = "AND c.id = :onlycourse";
             $params['onlycourse'] = $courseid;
         }
-        $courses = $DB->get_records_sql("SELECT c.id, c.category, c.fullname, c.shortname, c.enablecompletion,
-                                                (SELECT COUNT(1)
-                                                   FROM {course_completion_criteria} cc
-                                                  WHERE cc.course = c.id) AS criteria
-                                           FROM {course} c
-                                          WHERE c.id <> :siteid
-                                            AND EXISTS (SELECT 1 FROM {enrol_oce_sections} s WHERE s.courseid = c.id)
-                                                $only", $params);
+        $sql = "SELECT c.id, c.category, c.fullname, c.shortname, c.enablecompletion,
+                       (SELECT COUNT(1)
+                          FROM {course_completion_criteria} cc
+                         WHERE cc.course = c.id) AS criteria
+                  FROM {course} c
+                 WHERE c.id <> :siteid
+                   AND EXISTS (SELECT 1 FROM {enrol_oce_sections} s WHERE s.courseid = c.id)
+                   $only";
+        $courses = $DB->get_records_sql($sql, $params);
 
         // Keep the courses of programs that require completion that no learner can complete, with the reason.
         $problems = [];
         foreach ($courses as $course) {
-
             // Skip a course in no program, in another program than the one asked for, or in a program that does not
             // require completion.
             $courseprogram = programs::course_program($course);
-            if ($courseprogram === null || ($program !== null && $courseprogram !== $program)
-                    || !programs::requires_completion($courseprogram)) {
+            if (
+                $courseprogram === null || ($program !== null && $courseprogram !== $program)
+                    || !programs::requires_completion($courseprogram)
+            ) {
                 continue;
             }
             $course->program = $courseprogram;
@@ -178,7 +178,7 @@ class completion_audit {
     /**
      * Emails every site administrator one digest of courses no learner can complete, each with its reason and links.
      *
-     * @param array<int,\stdClass> $courses The courses, each with id, fullname and reason.
+     * @param \stdClass[] $courses The courses, each with id, fullname and reason.
      * @return int The number of administrators emailed.
      */
     private static function email(array $courses): int {

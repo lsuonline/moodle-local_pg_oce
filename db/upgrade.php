@@ -23,8 +23,6 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Upgrades the plugin's tables.
  *
@@ -39,7 +37,6 @@ function xmldb_local_pg_oce_upgrade($oldversion) {
 
     // Store the learner id the grade was sent for, instead of the student number, from 0.1.1 on.
     if ($oldversion < 2026121601) {
-
         // Rename the postings table's student_number column to learnerid, keeping its type and length.
         $table = new xmldb_table('local_pg_oce_postings');
         $field = new xmldb_field('student_number', XMLDB_TYPE_CHAR, '100', null, null, null, null, 'program');
@@ -50,10 +47,13 @@ function xmldb_local_pg_oce_upgrade($oldversion) {
         // Replace the student numbers already stored with each row's learner id from its OCE roster row.
         $rs = $DB->get_recordset('local_pg_oce_postings', null, '', 'id, sectionid, userid');
         foreach ($rs as $row) {
-
             // Find the learner id of the user's roster row in the section.
-            $learnerid = $DB->get_field('enrol_oce_enrollments', 'learnerid',
-                ['sectionid' => $row->sectionid, 'userid' => $row->userid], IGNORE_MULTIPLE);
+            $learnerid = $DB->get_field(
+                'enrol_oce_enrollments',
+                'learnerid',
+                ['sectionid' => $row->sectionid, 'userid' => $row->userid],
+                IGNORE_MULTIPLE
+            );
 
             // Store it, or clear the old student number when the roster row is gone, and mark the row to be sent
             // again, since 0.1.0 sent it to the student number's URL instead of the learner id's.
@@ -76,7 +76,6 @@ function xmldb_local_pg_oce_upgrade($oldversion) {
 
     // Store one row per submission, with its destination, source, final, OCE request id and email time, from 0.3.0 on.
     if ($oldversion < 2026121603) {
-
         // Add the course module, source and destination columns.
         $table = new xmldb_table('local_pg_oce_postings');
         $fields = [
@@ -115,7 +114,6 @@ function xmldb_local_pg_oce_upgrade($oldversion) {
         $hasposted = $dbman->field_exists($table, $timeposted);
         $rs = $DB->get_recordset('local_pg_oce_postings');
         foreach ($rs as $row) {
-
             // Work out the row's destination from its section and learner id, when both are usable.
             $destination = null;
             $learnerid = (string) $row->learnerid;
@@ -173,7 +171,6 @@ function xmldb_local_pg_oce_upgrade($oldversion) {
     // Keep each attempt's answer in its own table, keep the grade and date OCE stores, and count only 200 as posted,
     // from 0.4.0 on.
     if ($oldversion < 2026121604) {
-
         // Add the columns for the grade and date OCE answered that it stores.
         $table = new xmldb_table('local_pg_oce_postings');
         $fields = [
@@ -221,11 +218,16 @@ function xmldb_local_pg_oce_upgrade($oldversion) {
 
         // Mark as failed every submission stored as posted with an answer other than 200, since only 200 means OCE
         // stored the grade, so the next run can send it again.
-        $message = $DB->sql_concat("'Marked as failed by the 0.4.0 upgrade, because OCE answered HTTP '", 'httpcode',
-            "' and only 200 counts as posted.'");
-        $DB->execute("UPDATE {local_pg_oce_postings}
-                         SET status = :failed, message = $message
-                       WHERE status = :posted AND httpcode <> 200", ['failed' => 'failed', 'posted' => 'posted']);
+        $message = $DB->sql_concat(
+            "'Marked as failed by the 0.4.0 upgrade, because OCE answered HTTP '",
+            'httpcode',
+            "' and only 200 counts as posted.'"
+        );
+        $sql = "UPDATE {local_pg_oce_postings}
+                   SET status = :failed, message = $message
+                 WHERE status = :posted
+                   AND httpcode <> 200";
+        $DB->execute($sql, ['failed' => 'failed', 'posted' => 'posted']);
 
         // Mark this upgrade step as done.
         upgrade_plugin_savepoint(true, 2026121604, 'local', 'pg_oce');

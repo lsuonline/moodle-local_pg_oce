@@ -57,7 +57,6 @@ require_once($GLOBALS['CFG']->libdir . '/completionlib.php');
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class selector {
-
     /** @var string The grade posted for a PD learner who passed. */
     public const PASS = 'Pass';
 
@@ -117,7 +116,7 @@ class selector {
     /**
      * Finds every OCE section each candidate is enrolled in, or was until their enrollment expired.
      *
-     * @param array<string,\stdClass> $candidates The candidates keyed by "courseid:userid".
+     * @param \stdClass[] $candidates The candidates keyed by "courseid:userid".
      * @return array<string,\stdClass[]> The sections keyed the same way, each with sectionid, learnerid,
      *     grading_scheme and label.
      */
@@ -130,7 +129,6 @@ class selector {
         // Look the courses up in chunks, so no single query gets too many parameters.
         foreach (array_chunk($courseids, self::CHUNK) as $chunk) {
             foreach (self::roster($chunk) as $key => $list) {
-
                 // Keep the sections of learners who qualified.
                 if (isset($candidates[$key])) {
                     $sections[$key] = $list;
@@ -188,14 +186,14 @@ class selector {
         $sql = "SELECT oe.id, oe.courseid, oe.userid, oe.sectionid, l.learnerid,
                        s.grading_scheme, s.course_code, s.section_number
                   FROM {enrol_oce_enrollments} oe
-                  JOIN {user} u ON u.id = oe.userid AND u.deleted = 0 AND u.suspended = 0
-                  JOIN {enrol} e ON e.courseid = oe.courseid AND e.enrol = :oce AND e.status = :enabled
-                  JOIN {user_enrolments} ue ON ue.enrolid = e.id AND ue.userid = oe.userid AND ue.status = :active
-             LEFT JOIN {enrol_oce_statuses} st ON st.status = oe.status
-             LEFT JOIN {enrol_oce_learners} l ON l.learnerid = oe.learnerid
-             LEFT JOIN {enrol_oce_sections} s ON s.sectionid = oe.sectionid
+            INNER JOIN {user} u ON u.id = oe.userid AND u.deleted = 0 AND u.suspended = 0
+            INNER JOIN {enrol} e ON e.courseid = oe.courseid AND e.enrol = :oce AND e.status = :enabled
+            INNER JOIN {user_enrolments} ue ON ue.enrolid = e.id AND ue.userid = oe.userid AND ue.status = :active
+            LEFT JOIN  {enrol_oce_statuses} st ON st.status = oe.status
+            LEFT JOIN  {enrol_oce_learners} l ON l.learnerid = oe.learnerid
+            LEFT JOIN  {enrol_oce_sections} s ON s.sectionid = oe.sectionid
                  WHERE oe.courseid $insql
-                       $only
+                   $only
                    AND oe.userid > 0
                    AND oe.sectionid > 0
                    AND LOWER(oe.status) $refusedsql
@@ -206,7 +204,6 @@ class selector {
         $sections = [];
         $rs = $DB->get_recordset_sql($sql, $params);
         foreach ($rs as $row) {
-
             // Name the section by its course code and section number, or by its id when both are missing.
             $label = trim(($row->course_code ?? '') . '-' . ($row->section_number ?? ''), '-');
 
@@ -253,8 +250,12 @@ class selector {
         // Read the users whose completion is finished and settled.
         [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'uid');
         $params['courseid'] = $courseid;
-        $done = $DB->get_fieldset_select('course_completions', 'userid',
-            "course = :courseid AND userid $insql AND timecompleted IS NOT NULL AND reaggregate = 0", $params);
+        $done = $DB->get_fieldset_select(
+            'course_completions',
+            'userid',
+            "course = :courseid AND userid $insql AND timecompleted IS NOT NULL AND reaggregate = 0",
+            $params
+        );
 
         // Return them as a set.
         return array_fill_keys(array_map('intval', $done), true);
@@ -263,7 +264,7 @@ class selector {
     /**
      * Returns the distinct course ids of some candidates.
      *
-     * @param array<string,\stdClass> $candidates The candidates.
+     * @param \stdClass[] $candidates The candidates.
      * @return int[] The course ids.
      */
     public static function courseids(array $candidates): array {
@@ -402,8 +403,12 @@ class selector {
         }
 
         // Add the learner with the letter for their course total.
-        $candidates[$key] = self::candidate($row, self::letter((int) $row->courseid, (float) $row->finalgrade,
-            self::nullable_float($row->rawgrademin), self::nullable_float($row->rawgrademax)), $time);
+        $candidates[$key] = self::candidate($row, self::letter(
+            (int) $row->courseid,
+            (float) $row->finalgrade,
+            self::nullable_float($row->rawgrademin),
+            self::nullable_float($row->rawgrademax)
+        ), $time);
     }
 
     /**
@@ -423,11 +428,13 @@ class selector {
         [$sql, $params] = self::pd_sql($query);
         $rs = $DB->get_recordset_sql($sql, $params);
         foreach ($rs as $row) {
-
             // Keep only rows where both the final activity and the course total reach the threshold.
             $final = self::percent((float) $row->ffinal, self::nullable_float($row->fmin), self::nullable_float($row->fmax));
-            $total = self::percent((float) $row->finalgrade, self::nullable_float($row->rawgrademin),
-                self::nullable_float($row->rawgrademax));
+            $total = self::percent(
+                (float) $row->finalgrade,
+                self::nullable_float($row->rawgrademin),
+                self::nullable_float($row->rawgrademax)
+            );
             if ($final === null || $total === null || $final < $threshold || $total < $threshold) {
                 continue;
             }
@@ -497,15 +504,15 @@ class selector {
         // Join each course to its users with an active OCE enrollment and an active account, whatever the enrollment's
         // end date, and to its tagged modules and each user's course total.
         $from = "FROM {course} c
-                 JOIN {enrol} e ON e.courseid = c.id AND e.enrol = :enrol AND e.status = :enabled
-                 JOIN {user_enrolments} ue ON ue.enrolid = e.id AND ue.status = :active
-                 JOIN {user} u ON u.id = ue.userid AND u.deleted = 0 AND u.suspended = 0
-                 JOIN {course_modules} cm ON cm.course = c.id AND cm.deletioninprogress = 0
-                 JOIN {modules} m ON m.id = cm.module
-                 JOIN {tag_instance} ti ON ti.itemid = cm.id AND ti.component = :tagcomponent
-                                       AND ti.itemtype = :tagitemtype AND ti.tagid = :tagid
-                 JOIN {grade_items} gi ON gi.courseid = c.id AND gi.itemtype = :courseitem
-                 JOIN {grade_grades} gg ON gg.itemid = gi.id AND gg.userid = u.id";
+           INNER JOIN {enrol} e ON e.courseid = c.id AND e.enrol = :enrol AND e.status = :enabled
+           INNER JOIN {user_enrolments} ue ON ue.enrolid = e.id AND ue.status = :active
+           INNER JOIN {user} u ON u.id = ue.userid AND u.deleted = 0 AND u.suspended = 0
+           INNER JOIN {course_modules} cm ON cm.course = c.id AND cm.deletioninprogress = 0
+           INNER JOIN {modules} m ON m.id = cm.module
+           INNER JOIN {tag_instance} ti ON ti.itemid = cm.id AND ti.component = :tagcomponent
+                                           AND ti.itemtype = :tagitemtype AND ti.tagid = :tagid
+           INNER JOIN {grade_items} gi ON gi.courseid = c.id AND gi.itemtype = :courseitem
+           INNER JOIN {grade_grades} gg ON gg.itemid = gi.id AND gg.userid = u.id";
 
         // Limit the courses to the program's categories, and to one course when one was asked for.
         $where = "c.category $insql";
@@ -541,7 +548,7 @@ class selector {
         }
 
         // Let any one of the times put the row in the window.
-        return ' AND (' . implode(' OR ', $parts) . ')';
+        return 'AND (' . implode(' OR ', $parts) . ')';
     }
 
     /**
@@ -565,10 +572,10 @@ class selector {
         // with a course total of 0 or more.
         $sql = "SELECT c.id AS courseid, c.fullname, c.shortname, u.id AS userid, cm.id AS cmid, sub.timemodified AS finaltime,
                        gg.finalgrade, gg.rawgrademin, gg.rawgrademax
-                $from
-                  JOIN {assign_submission} sub ON sub.assignment = cm.instance AND sub.userid = u.id
-                                              AND sub.status = :submitted AND sub.latest = 1
-                  JOIN {course_completions} cc ON cc.course = c.id AND cc.userid = u.id
+                  $from
+            INNER JOIN {assign_submission} sub ON sub.assignment = cm.instance AND sub.userid = u.id
+                                                  AND sub.status = :submitted AND sub.latest = 1
+            INNER JOIN {course_completions} cc ON cc.course = c.id AND cc.userid = u.id
                  WHERE $where
                    AND m.name = :assign
                    AND gg.finalgrade IS NOT NULL
@@ -602,12 +609,12 @@ class selector {
         // along with the time of their latest finished attempt.
         $sql = "SELECT c.id AS courseid, c.fullname, c.shortname, u.id AS userid, cm.id AS cmid, qa.timefinish,
                        qg.timemodified AS gradetime, gg.finalgrade, gg.rawgrademin, gg.rawgrademax
-                $from
-                  JOIN {grade_items} qgi ON qgi.courseid = c.id AND qgi.itemtype = :moditem
-                                        AND qgi.itemmodule = m.name AND qgi.iteminstance = cm.instance
-                  JOIN {grade_grades} qg ON qg.itemid = qgi.id AND qg.userid = u.id
-                  JOIN {course_completions} cc ON cc.course = c.id AND cc.userid = u.id
-             LEFT JOIN (SELECT quiz, userid, MAX(timefinish) AS timefinish
+                  $from
+            INNER JOIN {grade_items} qgi ON qgi.courseid = c.id AND qgi.itemtype = :moditem
+                                            AND qgi.itemmodule = m.name AND qgi.iteminstance = cm.instance
+            INNER JOIN {grade_grades} qg ON qg.itemid = qgi.id AND qg.userid = u.id
+            INNER JOIN {course_completions} cc ON cc.course = c.id AND cc.userid = u.id
+            LEFT JOIN  (SELECT quiz, userid, MAX(timefinish) AS timefinish
                           FROM {quiz_attempts}
                          WHERE state = :finished
                       GROUP BY quiz, userid) qa ON qa.quiz = cm.instance AND qa.userid = u.id
@@ -642,8 +649,11 @@ class selector {
         $params['moditem'] = 'mod';
 
         // Count an activity as complete whether or not completion also asks for a passing grade.
-        [$statesql, $stateparams] = $DB->get_in_or_equal([COMPLETION_COMPLETE, COMPLETION_COMPLETE_PASS],
-            SQL_PARAMS_NAMED, 'state');
+        [$statesql, $stateparams] = $DB->get_in_or_equal(
+            [COMPLETION_COMPLETE, COMPLETION_COMPLETE_PASS],
+            SQL_PARAMS_NAMED,
+            'state'
+        );
         $params += $stateparams;
 
         // Count a change to the activity's completion, its grade or the course total as being in the window.
@@ -652,8 +662,8 @@ class selector {
         $completion = '';
         $columns = ['cmc.timemodified', 'fg.timemodified', 'gg.timemodified'];
         if (programs::requires_completion(programs::PD)) {
-            $completion = 'JOIN {course_completions} cc ON cc.course = c.id AND cc.userid = u.id
-                                                     AND cc.timecompleted IS NOT NULL AND cc.reaggregate = 0';
+            $completion = "INNER JOIN {course_completions} cc ON cc.course = c.id AND cc.userid = u.id
+                                                                 AND cc.timecompleted IS NOT NULL AND cc.reaggregate = 0";
             $columns[] = 'cc.timecompleted';
         }
         $window = self::window($query->since, $columns, $params);
@@ -663,13 +673,13 @@ class selector {
         $sql = "SELECT c.id AS courseid, c.fullname, c.shortname, u.id AS userid, cm.id AS cmid,
                        fg.finalgrade AS ffinal, fg.rawgrademin AS fmin, fg.rawgrademax AS fmax, fg.timemodified AS ftime,
                        cmc.timemodified AS ctime, gg.finalgrade, gg.rawgrademin, gg.rawgrademax
-                $from
-                  JOIN {grade_items} fgi ON fgi.courseid = c.id AND fgi.itemtype = :moditem
-                                        AND fgi.itemmodule = m.name AND fgi.iteminstance = cm.instance
-                  JOIN {grade_grades} fg ON fg.itemid = fgi.id AND fg.userid = u.id
-             LEFT JOIN {course_modules_completion} cmc ON cmc.coursemoduleid = cm.id AND cmc.userid = u.id
-                                                      AND cmc.completionstate $statesql
-                       $completion
+                  $from
+            INNER JOIN {grade_items} fgi ON fgi.courseid = c.id AND fgi.itemtype = :moditem
+                                            AND fgi.itemmodule = m.name AND fgi.iteminstance = cm.instance
+            INNER JOIN {grade_grades} fg ON fg.itemid = fgi.id AND fg.userid = u.id
+            LEFT JOIN  {course_modules_completion} cmc ON cmc.coursemoduleid = cm.id AND cmc.userid = u.id
+                                                          AND cmc.completionstate $statesql
+            $completion
                  WHERE $where
                    AND fg.finalgrade IS NOT NULL
                    AND gg.finalgrade IS NOT NULL

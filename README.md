@@ -59,7 +59,7 @@ The body never has any other field, since OCE refuses unknown fields with a 400.
 | Grade endpoint | `/api/something/version/yep/{id}/grades/{student_number}/` |
 | Bearer token | Empty. Posting stops until it is set |
 | Request timeout | 30 seconds (at most 120; connecting at most 10) |
-| Parallel requests | 5-50 |
+| Parallel requests | 5 (choose 1–20) |
 
 **Only this plugin's own token is used.** enrol_oce's token is never read, even
 when this one is empty, so a grade token is always chosen on purpose for the

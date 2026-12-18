@@ -33,7 +33,6 @@ namespace local_pg_oce;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class finals {
-
     /** @var string The table of courses already reported. */
     public const TABLE = 'local_pg_oce_finalalerts';
 
@@ -119,7 +118,6 @@ class finals {
         // Collect the problems that have not been reported in this state, by kind.
         $new = [self::MULTIPLE => [], self::NONE => []];
         foreach ($courses as $id => $course) {
-
             // Skip a course that was already emailed about with the same kind of problem, activities and tag.
             $alert = $alerts[$id] ?? null;
             $same = $alert && $alert->kind === $course->kind && (string) $alert->cmids === implode(',', $course->cmids)
@@ -159,7 +157,6 @@ class finals {
 
         // Remember each emailed course and its state, so it is not emailed again until the state changes.
         foreach ($reported as $id => $course) {
-
             // Describe the state that was emailed.
             $record = (object) [
                 'courseid' => $id,
@@ -203,24 +200,26 @@ class finals {
         global $DB;
 
         // Read every existing course mapped to an OCE section, leaving out the front page.
-        $courses = $DB->get_records_sql("SELECT DISTINCT c.id, c.fullname, c.shortname
-                                           FROM {course} c
-                                           JOIN {enrol_oce_sections} s ON s.courseid = c.id
-                                          WHERE c.id <> :siteid", ['siteid' => SITEID]);
+        $sql = "SELECT DISTINCT c.id, c.fullname, c.shortname
+                  FROM {course} c
+            INNER JOIN {enrol_oce_sections} s ON s.courseid = c.id
+                 WHERE c.id <> :siteid";
+        $courses = $DB->get_records_sql($sql, ['siteid' => SITEID]);
 
         // Read the tagged course modules of the courses, in chunks, so no single query gets too many parameters.
         $tagged = [];
         foreach (array_chunk(array_keys($courses), 500) as $chunk) {
             [$insql, $params] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'cid');
             $params += ['tagid' => $tagid, 'component' => programs::TAG_COMPONENT, 'itemtype' => programs::TAG_ITEMTYPE];
-            $rs = $DB->get_recordset_sql("SELECT cm.id AS cmid, cm.course AS courseid
-                                            FROM {tag_instance} ti
-                                            JOIN {course_modules} cm ON cm.id = ti.itemid AND cm.deletioninprogress = 0
-                                           WHERE ti.tagid = :tagid
-                                             AND ti.component = :component
-                                             AND ti.itemtype = :itemtype
-                                             AND cm.course $insql
-                                        ORDER BY cm.course, cm.id", $params);
+            $sql = "SELECT cm.id AS cmid, cm.course AS courseid
+                      FROM {tag_instance} ti
+                INNER JOIN {course_modules} cm ON cm.id = ti.itemid AND cm.deletioninprogress = 0
+                     WHERE ti.tagid = :tagid
+                       AND ti.component = :component
+                       AND ti.itemtype = :itemtype
+                       AND cm.course $insql
+                  ORDER BY cm.course, cm.id";
+            $rs = $DB->get_recordset_sql($sql, $params);
             foreach ($rs as $row) {
                 $tagged[(int) $row->courseid][] = (int) $row->cmid;
             }
@@ -257,7 +256,6 @@ class finals {
         $recipients = [];
         $setting = trim((string) get_config('enrol_oce', 'contacts'));
         foreach (preg_split('/[\s,;]+/', $setting, -1, PREG_SPLIT_NO_EMPTY) as $username) {
-
             // Keep an active local user with that user name, and note one that cannot be found.
             $user = $DB->get_record('user', ['username' => \core_text::strtolower($username),
                 'mnethostid' => $CFG->mnet_localhost_id, 'deleted' => 0, 'suspended' => 0]);
@@ -287,7 +285,7 @@ class finals {
         // List the course's tagged course modules that are not being deleted.
         $sql = "SELECT cm.id
                   FROM {tag_instance} ti
-                  JOIN {course_modules} cm ON cm.id = ti.itemid AND cm.deletioninprogress = 0
+            INNER JOIN {course_modules} cm ON cm.id = ti.itemid AND cm.deletioninprogress = 0
                  WHERE ti.tagid = :tagid
                    AND ti.component = :component
                    AND ti.itemtype = :itemtype
@@ -303,7 +301,7 @@ class finals {
     /**
      * Returns the courses whose grades must not be posted, which are those with more than one tagged final.
      *
-     * @param array<int,\stdClass> $problems The courses with a problem, from check() or problems().
+     * @param \stdClass[] $problems The courses with a problem, from check() or problems().
      * @return int[] The ids of the courses to block.
      */
     public static function blocked(array $problems): array {
@@ -345,15 +343,15 @@ class finals {
         // Limit the query to one course when one was asked for.
         $only = '';
         if ($courseid !== null) {
-            $only = 'AND c.id = :onlycourse';
+            $only = "AND c.id = :onlycourse";
             $params['onlycourse'] = $courseid;
         }
 
         // List every live course module that carries the tag in the program's courses, in a fixed order.
         $sql = "SELECT cm.id AS cmid, c.id AS courseid
                   FROM {tag_instance} ti
-                  JOIN {course_modules} cm ON cm.id = ti.itemid AND cm.deletioninprogress = 0
-                  JOIN {course} c ON c.id = cm.course
+            INNER JOIN {course_modules} cm ON cm.id = ti.itemid AND cm.deletioninprogress = 0
+            INNER JOIN {course} c ON c.id = cm.course
                  WHERE ti.tagid = :tagid
                    AND ti.component = :component
                    AND ti.itemtype = :itemtype
@@ -369,20 +367,19 @@ class finals {
 
         // Find which of the program's courses are mapped to an OCE section.
         $mapped = array_flip(array_map('intval', $DB->get_fieldset_sql(
-            'SELECT DISTINCT courseid FROM {enrol_oce_sections} WHERE courseid > 0')));
+            "SELECT DISTINCT courseid FROM {enrol_oce_sections} WHERE courseid > 0"
+        )));
 
         // Sort out the courses with too many tagged finals and the OCE courses with none.
         $problems = [];
         foreach ($courses as $id => $course) {
             $cmids = $tagged[$id] ?? [];
             if (count($cmids) > 1) {
-
                 // Flag a course with several tagged finals, whether or not it is mapped to OCE.
                 $problems[$id] = $course;
                 $course->kind = self::MULTIPLE;
                 $course->cmids = $cmids;
             } else if (!$cmids && isset($mapped[$id])) {
-
                 // Flag an OCE course with no tagged final, since none of its grades can be posted.
                 $problems[$id] = $course;
                 $course->kind = self::NONE;
@@ -400,7 +397,7 @@ class finals {
      * Each course gets its full name and link. A course with several tagged finals also gets a link to
      * each of them.
      *
-     * @param array<int,\stdClass> $courses The courses, each with id, fullname, kind and cmids.
+     * @param \stdClass[] $courses The courses, each with id, fullname, kind and cmids.
      * @param int $tagid The final tag id.
      * @param \stdClass[] $recipients The users to email.
      * @return int The number of users emailed.
@@ -421,7 +418,6 @@ class finals {
         $text = '';
         $html = '';
         foreach ($groups as $kind => $described) {
-
             // Leave out a kind of problem that has no courses.
             if (!$described) {
                 continue;
@@ -493,11 +489,9 @@ class finals {
 
         // Describe each tagged activity, when the course has any.
         if ($course->cmids) {
-
             // Read the course's activities as every user would see them, so hidden ones are included.
             $modinfo = get_fast_modinfo($course->id, -1);
             foreach ($course->cmids as $cmid) {
-
                 // Link to the activity, or to its place on the course page when it has no page of its own.
                 $cm = $modinfo->cms[$cmid] ?? null;
                 $url = ($cm && $cm->url) ? $cm->url : new \moodle_url($courseurl, [], "module-$cmid");
@@ -534,13 +528,16 @@ class finals {
         [$insql, $params] = $DB->get_in_or_equal($categories, SQL_PARAMS_NAMED, 'cat');
         $only = '';
         if ($courseid !== null) {
-            $only = 'AND id = :onlycourse';
+            $only = "AND id = :onlycourse";
             $params['onlycourse'] = $courseid;
         }
 
         // Read the courses in the program's categories.
-        $courses = $DB->get_records_sql("SELECT id, fullname, shortname FROM {course} WHERE category $insql $only",
-            $params);
+        $sql = "SELECT id, fullname, shortname
+                  FROM {course}
+                 WHERE category $insql
+                   $only";
+        $courses = $DB->get_records_sql($sql, $params);
 
         // Keep the courses the program's name rules do not exclude, keyed by their id as a number.
         $result = [];

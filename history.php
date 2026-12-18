@@ -60,12 +60,13 @@ $PAGE->navbar->add($title, $url);
 $posting = null;
 if ($postingid) {
     $namefields = \core_user\fields::for_name()->get_sql('u', false, '', '', false)->selects;
-    $posting = $DB->get_record_sql("SELECT p.*, s.course_code, s.section_number, $namefields
-                                      FROM {local_pg_oce_postings} p
-                                      JOIN {user} u ON u.id = p.userid
-                                 LEFT JOIN {enrol_oce_sections} s ON s.sectionid = p.sectionid
-                                     WHERE p.id = :id AND p.courseid = :courseid",
-        ['id' => $postingid, 'courseid' => $course->id], MUST_EXIST);
+    $sql = "SELECT p.*, s.course_code, s.section_number, $namefields
+              FROM {local_pg_oce_postings} p
+        INNER JOIN {user} u ON u.id = p.userid
+        LEFT JOIN  {enrol_oce_sections} s ON s.sectionid = p.sectionid
+             WHERE p.id = :id
+               AND p.courseid = :courseid";
+    $posting = $DB->get_record_sql($sql, ['id' => $postingid, 'courseid' => $course->id], MUST_EXIST);
 }
 
 // Start the page.
@@ -73,12 +74,10 @@ echo $OUTPUT->header();
 echo $OUTPUT->heading($title);
 
 if ($posting) {
-
     // Show the submission and its response log, with a way back to the list.
     echo \local_pg_oce\output\history::response_log($posting);
     echo $OUTPUT->continue_button($url);
 } else {
-
     // Show one page of the course's submissions.
     echo \local_pg_oce\output\history::table($course->id, max(0, $page), 100);
 }

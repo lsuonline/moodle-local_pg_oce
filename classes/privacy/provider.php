@@ -34,10 +34,9 @@ use core_privacy\local\request\writer;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class provider implements
-        \core_privacy\local\metadata\provider,
-        \core_privacy\local\request\core_userlist_provider,
-        \core_privacy\local\request\plugin\provider {
-
+    \core_privacy\local\metadata\provider,
+    \core_privacy\local\request\core_userlist_provider,
+    \core_privacy\local\request\plugin\provider {
     /** @var string The postings table. */
     private const TABLE = 'local_pg_oce_postings';
 
@@ -51,16 +50,20 @@ class provider implements
 
         // Describe each stored field of the postings table with its language string.
         $fields = [];
-        foreach (['userid', 'courseid', 'sectionid', 'learnerid', 'grade', 'completion_date', 'source', 'status', 'message',
-                'attempts', 'timecreated'] as $field) {
+        foreach (
+            ['userid', 'courseid', 'sectionid', 'learnerid', 'grade', 'completion_date', 'source', 'status', 'message',
+                'attempts', 'timecreated'] as $field
+        ) {
             $fields[$field] = "privacy:metadata:postings:$field";
         }
         $collection->add_database_table(self::TABLE, $fields, 'privacy:metadata:postings');
 
         // Describe each stored field of the attempts table, which holds OCE's answer to each request.
         $fields = [];
-        foreach (['postingid', 'attempt', 'timesent', 'httpcode', 'errorcode', 'detail', 'requestid', 'oce_student_number',
-                'oce_grade', 'oce_completion_date'] as $field) {
+        foreach (
+            ['postingid', 'attempt', 'timesent', 'httpcode', 'errorcode', 'detail', 'requestid', 'oce_student_number',
+                'oce_grade', 'oce_completion_date'] as $field
+        ) {
             $fields[$field] = "privacy:metadata:attempts:$field";
         }
         $collection->add_database_table(\local_pg_oce\poster::ATTEMPTS_TABLE, $fields, 'privacy:metadata:attempts');
@@ -86,11 +89,11 @@ class provider implements
 
         // Find the context of each course where the user has a posting.
         $contextlist = new contextlist();
-        $contextlist->add_from_sql("SELECT ctx.id
-                                      FROM {context} ctx
-                                      JOIN {" . self::TABLE . "} p ON p.courseid = ctx.instanceid AND ctx.contextlevel = :level
-                                     WHERE p.userid = :userid",
-            ['level' => CONTEXT_COURSE, 'userid' => $userid]);
+        $sql = "SELECT ctx.id
+                  FROM {context} ctx
+            INNER JOIN {local_pg_oce_postings} p ON p.courseid = ctx.instanceid AND ctx.contextlevel = :level
+                 WHERE p.userid = :userid";
+        $contextlist->add_from_sql($sql, ['level' => CONTEXT_COURSE, 'userid' => $userid]);
 
         // Return the contexts.
         return $contextlist;
@@ -110,8 +113,11 @@ class provider implements
         }
 
         // Add every user with a posting in the course.
-        $userlist->add_from_sql('userid', 'SELECT userid FROM {' . self::TABLE . '} WHERE courseid = :courseid',
-            ['courseid' => $context->instanceid]);
+        $userlist->add_from_sql(
+            'userid',
+            "SELECT userid FROM {local_pg_oce_postings} WHERE courseid = :courseid",
+            ['courseid' => $context->instanceid]
+        );
     }
 
     /**
@@ -125,7 +131,6 @@ class provider implements
         // Export the user's postings course by course.
         $userid = $contextlist->get_user()->id;
         foreach ($contextlist->get_contexts() as $context) {
-
             // Skip any context that is not a course.
             if ($context->contextlevel !== CONTEXT_COURSE) {
                 continue;
@@ -155,8 +160,10 @@ class provider implements
 
             // Write the postings under the plugin's name in the course's export.
             if ($postings) {
-                writer::with_context($context)->export_data([get_string('pluginname', 'local_pg_oce')],
-                    (object) ['postings' => $postings]);
+                writer::with_context($context)->export_data(
+                    [get_string('pluginname', 'local_pg_oce')],
+                    (object) ['postings' => $postings]
+                );
             }
         }
     }
@@ -171,7 +178,7 @@ class provider implements
 
         // Delete every posting in the course, and nothing for any other kind of context.
         if ($context->contextlevel === CONTEXT_COURSE) {
-            \local_pg_oce\poster::delete_postings('courseid = :courseid', ['courseid' => $context->instanceid]);
+            \local_pg_oce\poster::delete_postings("courseid = :courseid", ['courseid' => $context->instanceid]);
         }
     }
 
@@ -187,8 +194,10 @@ class provider implements
         $userid = $contextlist->get_user()->id;
         foreach ($contextlist->get_contexts() as $context) {
             if ($context->contextlevel === CONTEXT_COURSE) {
-                \local_pg_oce\poster::delete_postings('userid = :userid AND courseid = :courseid',
-                    ['userid' => $userid, 'courseid' => $context->instanceid]);
+                \local_pg_oce\poster::delete_postings(
+                    "userid = :userid AND courseid = :courseid",
+                    ['userid' => $userid, 'courseid' => $context->instanceid]
+                );
             }
         }
     }

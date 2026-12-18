@@ -27,7 +27,6 @@ namespace local_pg_oce\task;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class retry_refusals extends \core\task\adhoc_task {
-
     /**
      * Returns the task name shown to administrators.
      *
