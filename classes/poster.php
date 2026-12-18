@@ -29,7 +29,7 @@ namespace local_pg_oce;
  * never post the same course at once. Just before each batch and each retry, the course's final and each learner's
  * roster row are checked again, and a learner who no longer qualifies is not sent. Every submission is stored as
  * its own history row with OCE's request id. Only a 200 answer counts as posted. A 409 is logged with its reason and
- * skipped. A 400 or a 404 is logged and emailed to the site administrators, once for each distinct problem. Sending
+ * skipped. A 400 or a 404 is logged and emailed to the refused-grade recipients, once for each distinct problem. Sending
  * stops when the token is refused or the API is down, and a scheduled run then fails so Moodle tries it again later.
  *
  * @package    local_pg_oce
@@ -541,7 +541,7 @@ class poster {
             }
         }
 
-        // Email the administrators about the requests OCE refused and the sections it did not know.
+        // Email the recipients about the requests OCE refused and the sections it did not know.
         self::email_alerts($report);
     }
 
@@ -769,7 +769,7 @@ class poster {
     }
 
     /**
-     * Logs, stores and counts the final answer to one posting, and queues a refused request for the administrators.
+     * Logs, stores and counts the final answer to one posting, and queues a refused request for the recipients.
      *
      * @param report $report The run report.
      * @param \stdClass $posting The posting.
@@ -819,14 +819,14 @@ class poster {
         );
         $report->count($status);
 
-        // Queue a bad request or an unknown section for the administrators, unless the same problem was already emailed.
+        // Queue a bad request or an unknown section for the recipients, unless the same problem was already emailed.
         if (in_array($result->status, [400, 404], true) && !self::emailed($posting, $result)) {
             $report->alertids[] = $id;
         }
     }
 
     /**
-     * Checks whether the administrators were already emailed about the same refusal of the same grade.
+     * Checks whether the recipients were already emailed about the same refusal of the same grade.
      *
      * @param \stdClass $posting The posting.
      * @param \stdClass $result The API result.
@@ -861,9 +861,9 @@ class poster {
     }
 
     /**
-     * Emails the administrators about the bad requests and unknown sections of a run, and marks them as emailed.
+     * Emails the recipients about the bad requests and unknown sections of a run, and marks them as emailed.
      *
-     * A submission counts as emailed once one administrator got it or a retry was queued for them, so the next run
+     * A submission counts as emailed once one recipient got it or a retry was queued for them, so the next run
      * does not email the same problem again.
      *
      * @param report $report The run report, whose queued submission ids are emailed.
@@ -876,7 +876,7 @@ class poster {
             return;
         }
 
-        // Email every administrator, queueing a retry for anyone the email did not reach.
+        // Email every recipient, queueing a retry for anyone the email did not reach.
         $count = count($report->alertids);
         $outcome = notifier::email_refusals($report->alertids);
 
@@ -884,18 +884,18 @@ class poster {
         if ($outcome->sent || $outcome->queued) {
             [$insql, $params] = $DB->get_in_or_equal($report->alertids);
             $DB->set_field_select(self::TABLE, 'timeemailed', time(), "id $insql", $params);
-            $report->log("Emailed {$outcome->sent} administrator(s) about $count refused submission(s).");
+            $report->log("Emailed {$outcome->sent} recipient(s) about $count refused submission(s).");
         }
 
-        // Say when the email will be tried again for some administrators.
+        // Say when the email will be tried again for some recipients.
         if ($outcome->queued) {
-            $report->warn("Could not email {$outcome->queued} administrator(s) about $count refused submission(s). "
+            $report->warn("Could not email {$outcome->queued} recipient(s) about $count refused submission(s). "
                 . "The email is queued to be tried again for each of them.");
         }
 
-        // Report a site with no administrator to email, leaving the problems to be emailed when they happen again.
+        // Report having no one to email, leaving the problems to be emailed when they happen again.
         if (!$outcome->sent && !$outcome->queued) {
-            $report->error("Could not email any administrator about $count refused submission(s). They will be emailed "
+            $report->error("Could not email anyone about $count refused submission(s). They will be emailed "
                 . "when the problem happens again.");
         }
 

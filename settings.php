@@ -205,6 +205,28 @@ if ($hassiteconfig) {
             6
         ));
 
+        // Choose who gets each problem email, searching users by name.
+        $settings->add(new admin_setting_heading(
+            "$c/emailheading",
+            get_string('emailheading', $c),
+            get_string('emailheading_desc', $c)
+        ));
+        $settings->add(new \local_pg_oce\admin\setting_users(
+            "$c/finalsrecipients",
+            get_string('finalsrecipients', $c),
+            get_string('finalsrecipients_desc', $c)
+        ));
+        $settings->add(new \local_pg_oce\admin\setting_users(
+            "$c/completionrecipients",
+            get_string('completionrecipients', $c),
+            get_string('completionrecipients_desc', $c)
+        ));
+        $settings->add(new \local_pg_oce\admin\setting_users(
+            "$c/refusalsrecipients",
+            get_string('refusalsrecipients', $c),
+            get_string('refusalsrecipients_desc', $c)
+        ));
+
         // Keep the D1 plugin's PD course exclusions, now as settings, starting with the full name prefixes.
         $settings->add(new admin_setting_configtextarea(
             "$c/pdexcludefullname",

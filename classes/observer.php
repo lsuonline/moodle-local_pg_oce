@@ -37,7 +37,7 @@ class observer {
     }
 
     /**
-     * Removes a deleted user's submissions and their attempts.
+     * Removes a deleted user's submissions and their attempts, and takes them off the audit email lists.
      *
      * @param \core\event\user_deleted $event The event.
      */
@@ -45,5 +45,8 @@ class observer {
 
         // Delete the user's grade postings in every course.
         poster::delete_postings("userid = :userid", ['userid' => $event->objectid]);
+
+        // Take the user off every audit email list.
+        notifier::forget_recipient((int) $event->objectid);
     }
 }

@@ -120,7 +120,7 @@ class completion_audit {
     }
 
     /**
-     * Emails the site administrators every course no learner can complete, in one email.
+     * Emails every course no learner can complete in one email, to the chosen recipients or the site administrators.
      *
      * Every such course is listed each time the audit runs, until it is fixed.
      *
@@ -137,11 +137,9 @@ class completion_audit {
         if ($courses) {
             $sent = self::email($courses);
             if ($sent) {
-                $report->log("Emailed $sent administrator(s) about " . count($courses) . " course(s) no learner can "
-                    . "complete.");
+                $report->log("Emailed $sent recipient(s) about " . count($courses) . " course(s) no learner can complete.");
             } else {
-                $report->error('Could not email any administrator about ' . count($courses) . ' course(s) no learner '
-                    . 'can complete.');
+                $report->error('Could not email anyone about ' . count($courses) . ' course(s) no learner can complete.');
             }
         }
 
@@ -150,10 +148,10 @@ class completion_audit {
     }
 
     /**
-     * Emails every site administrator one digest of courses no learner can complete, each with its reason and links.
+     * Emails the chosen recipients, or the site administrators, one digest of courses no learner can complete.
      *
      * @param \stdClass[] $courses The courses, each with id, fullname and reason.
-     * @return int The number of administrators emailed.
+     * @return int The number of recipients emailed.
      */
     private static function email(array $courses): int {
 
@@ -175,16 +173,16 @@ class completion_audit {
         $count = count($courses);
         $subject = get_string($count === 1 ? 'completion_subject_one' : 'completion_subject', 'local_pg_oce', $count);
 
-        // Send the email to every site administrator from the no-reply address, counting the ones that went out.
+        // Send the email to each recipient from the no-reply address, counting the ones that went out.
         $from = \core_user::get_noreply_user();
         $sent = 0;
-        foreach (get_admins() as $admin) {
-            if (email_to_user($admin, $from, $subject, $text, $html)) {
+        foreach (notifier::recipients('completionrecipients') as $recipient) {
+            if (email_to_user($recipient, $from, $subject, $text, $html)) {
                 $sent++;
             }
         }
 
-        // Return how many administrators were emailed.
+        // Return how many recipients were emailed.
         return $sent;
     }
 }

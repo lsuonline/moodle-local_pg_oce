@@ -7,7 +7,7 @@ through [enrol_oce](../../enrol/oce).
 - Moodle 4.5 – 5.3
 - PHP 8.3 – 8.5
 - Requires enrol_oce
-- Release 0.5.2-Exasperated-Eelpout
+- Release 0.6.0-Flabbergasted-Fossa
 
 ## Install
 
@@ -17,8 +17,9 @@ through [enrol_oce](../../enrol/oce).
    enter this plugin's **bearer token**, and choose the ODL and PD categories
    and the **Final** tag. Only **standard** tags are listed. If the site already
    has a standard course module tag named "Final", the install picks it for
-   you. The top of the page warns if the web
-   service settings would stop every run.
+   you. Under **Problem emails**, search by name for who gets each problem
+   email; with no one chosen, the site admins get it. The top of the page warns
+   if the web service settings would stop every run.
 
 Nothing runs from the command line. Grades post from the scheduled tasks and
 from the course buttons.
@@ -29,8 +30,8 @@ from the course buttons.
 | Post PD grades to OCE | Every day at 05:00 |
 | Audit final tags and course completion for OCE grade posting | Every day at 08:00 |
 
-When an email about refused grades can't be delivered to an admin, an ad hoc
-task tries that admin again.
+When an email about refused grades can't be delivered to a recipient, an ad hoc
+task tries that recipient again.
 
 All of the plugin's code is in classes under the `\local_pg_oce\` namespace.
 The only global functions are the three Moodle looks up by name:
@@ -99,16 +100,17 @@ submission, so any submission can be found in OCE's logs.
 | Any other 2xx | `failed` | Not counted as posted. Tried again on the next run. |
 | 409 `grade_already_posted` | `exists` | OCE holds a **different** grade. Skipped and logged with OCE's reason. Scheduled runs don't send it again. |
 | 409 `not_enrolled` | `notenrolled` | Skipped and logged with OCE's reason. Tried again on the next run, in case the learner is enrolled later. |
-| 400 `invalid_grade` | `invalid` | Logged as an error and **emailed to the admins**. |
-| Any other 400, such as `validation_error` | `badrequest` | Logged as an error, with each refused field, and **emailed to the admins**. |
-| 404 `not_found` | `notfound` | Logged as an error and **emailed to the admins**. |
+| 400 `invalid_grade` | `invalid` | Logged as an error and **emailed**. |
+| Any other 400, such as `validation_error` | `badrequest` | Logged as an error, with each refused field, and **emailed**. |
+| 404 `not_found` | `notfound` | Logged as an error and **emailed**. |
 | 401 or 403 | `failed` | Stops the run. See below. |
 | Network error, 408, 429, 5xx | `failed` after retries | Retried twice with the same idempotency key. See below. |
 
 ### Emails about refused requests
 
-At the end of each run, every admin gets **one email** listing every 400 and
-404 from that run, up to 100 entries per email. Each entry has the course name,
+At the end of each run, the users chosen in **Refused grade email
+recipients** (or the site admins, when no one usable is chosen) each get **one
+email** listing every 400 and 404 from that run, up to 100 entries per email. Each entry has the course name,
 course id and section, the program, the source (scheduled task or button), the
 time, the HTTP status, OCE's code and reason (with each refused field for a
 validation error), OCE's request id, and a **link to the submission** in the
@@ -116,16 +118,16 @@ protected history.
 
 The email leaves out the learner's name, learner id and grade, since email is
 outside Moodle's access checks. Following the link shows them to anyone allowed
-to see the history.
+to see the history, so choose recipients who can see it.
 
 Each problem is emailed **once**. Later runs that get the same answer for the
 same grade, date and destination log and store it again, but don't email it
 again. A changed grade, date or answer counts as a new problem.
 
-If the email can't be delivered to an admin, an ad hoc task retries **that
-admin alone**, with Moodle's growing delay. It only sends email; it never sends
-a grade again. Before sending, the retry checks that the user is still an active
-site admin and leaves out submissions that have since been deleted.
+If the email can't be delivered to a recipient, an ad hoc task retries **that
+recipient alone**, with Moodle's growing delay. It only sends email; it never
+sends a grade again. Before sending, the retry checks that the user is still an
+active recipient and leaves out submissions that have since been deleted.
 
 ### Every attempt is logged
 
@@ -359,8 +361,9 @@ audit** until the course is fixed. The email has two sections:
   and link and a link to each tagged activity.
 
 The email goes to the users named in enrol_oce's **contacts** setting who are
-active, and to the site admins. A contact that isn't an active user is noted in
-the task log. If the email reaches no one, the task fails so Moodle runs it
+active, and to the active users chosen in **Final tag email recipients**. When
+no one usable is chosen there, the site admins get it instead. A contact that
+isn't an active user is noted in the task log. If the email reaches no one, the task fails so Moodle runs it
 again.
 
 Staff who can post grades also see a **warning on the course page** of a mapped
@@ -388,11 +391,26 @@ These courses are reported before anyone waits on a grade:
 - Posting runs and course buttons warn in their log.
 - Staff who can post grades see a warning, with a link to the course's
   completion settings, on the course page and on the post grades page.
-- The daily audit emails the site admins **one email** listing every such
-  course, each with its reason and links. It's sent on **every audit** until
+- The daily audit sends **one email** listing every such course, each with its
+  reason and links, to the active users chosen in **Course completion email
+  recipients**, or the site admins when no one usable is chosen. It's sent on **every audit** until
   each course is fixed.
 
 When **PD requires course completion** is off, PD courses aren't checked.
+
+## Problem email recipients
+
+Each problem email has its own list, chosen by searching users by name:
+
+| Setting | Email |
+| --- | --- |
+| Final tag email recipients | Daily final tag audit (plus enrol_oce's contacts) |
+| Course completion email recipients | Daily course completion audit |
+| Refused grade email recipients | Refused grades (400) and unknown sections (404), after each run |
+
+When a list is empty, or none of its users is active, the site admins get that
+email. The settings store user ids. A user deleted from Moodle is taken off
+every list. A suspended user stays chosen but isn't emailed.
 
 ## Security
 
@@ -428,6 +446,12 @@ When **PD requires course completion** is off, PD courses aren't checked.
 
 Deleting a course removes its rows from every table, and deleting a user
 removes their submissions and attempts.
+
+### Upgrading from 0.5.x
+
+The three recipient lists start empty, so every problem email keeps going to
+the site admins until users are chosen. Retries queued before the upgrade still
+run, as long as their user is still a recipient.
 
 ### Upgrading from 0.5.1
 

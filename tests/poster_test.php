@@ -921,6 +921,62 @@ final class poster_test extends \advanced_testcase {
     }
 
     /**
+     * Tests that each audit email goes to its own chosen users, falls back to the admins, and forgets deleted users.
+     */
+    public function test_audit_recipients(): void {
+        global $CFG, $DB;
+        require_once($CFG->libdir . '/adminlib.php');
+        $sink = $this->redirectEmails();
+
+        // One course with no tagged final, keeping the tag in use, and one ODL course with completion off.
+        $this->course($this->odlcat);
+        [, $untagged] = $this->course($this->odlcat);
+        \core_tag_tag::remove_all_item_tags('core', 'course_modules', $untagged->cmid);
+        [$off] = $this->course($this->odlcat);
+        $DB->set_field('course', 'enablecompletion', 0, ['id' => $off->id]);
+
+        // Save one list per email through the setting, with a suspended user, a missing id and a repeat.
+        $finals = $this->getDataGenerator()->create_user();
+        $suspended = $this->getDataGenerator()->create_user(['suspended' => 1]);
+        $completion = $this->getDataGenerator()->create_user();
+        $setting = new admin\setting_users('local_pg_oce/finalsrecipients', 'x', 'x');
+        $setting->write_setting(['xxxxx' => 1, $finals->id, $suspended->id, 999999, $finals->id]);
+        $this->assertSame([(int) $finals->id, (int) $suspended->id], $setting->get_setting());
+        set_config('completionrecipients', (string) $completion->id, 'local_pg_oce');
+
+        // Check that each email goes only to its active chosen users.
+        finals::audit(report::start('audit', false));
+        $this->assertSame([$finals->email], array_column($sink->get_messages(), 'to'));
+        $sink->clear();
+        completion_audit::audit(report::start('audit', false));
+        $this->assertSame([$completion->email], array_column($sink->get_messages(), 'to'));
+
+        // Check that deleting a user takes them off the list, and the admins get the email when no one usable is left.
+        delete_user($finals);
+        $this->assertSame((string) $suspended->id, get_config('local_pg_oce', 'finalsrecipients'));
+        $sink->clear();
+        finals::audit(report::start('audit', false));
+        $this->assertSame([get_admin()->email], array_column($sink->get_messages(), 'to'));
+
+        // Check that refused grades go to their own list, and that a retry is dropped once its user is off the list.
+        $refusals = $this->getDataGenerator()->create_user();
+        set_config('refusalsrecipients', (string) $refusals->id, 'local_pg_oce');
+        $this->assertSame([(int) $refusals->id], array_keys(notifier::recipients('refusalsrecipients')));
+        $task = new task\retry_refusals();
+        $task->set_custom_data(['userid' => (int) get_admin()->id, 'postingids' => [1]]);
+        $sink->clear();
+        ob_start();
+        $task->execute();
+        $this->assertStringContainsString('no longer an active refused-grade recipient', ob_get_clean());
+        $this->assertCount(0, $sink->get_messages());
+
+        // Check that an emptied setting also falls back to the admins.
+        $setting->write_setting(['xxxxx' => 1]);
+        $this->assertSame('', get_config('local_pg_oce', 'finalsrecipients'));
+        $this->assertSame([(int) get_admin()->id], array_keys(notifier::recipients('finalsrecipients')));
+    }
+
+    /**
      * Tests that every course missing its final tag goes in one email, not one email per course, every time.
      */
     public function test_missing_tags_are_one_email(): void {

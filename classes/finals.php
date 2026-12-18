@@ -80,7 +80,8 @@ class finals {
      *
      * Mapped courses are checked whatever their category, so a course in a category neither program selects is still
      * caught. Every course with no tagged final, and every course with more than one, is listed each time the audit
-     * runs, until it is fixed. The email goes to the OCE enrollment plugin's contacts and to the site administrators.
+     * runs, until it is fixed. The email goes to the OCE enrollment plugin's contacts and to the users chosen in the
+     * "Final tag email recipients" setting, or the site administrators when no one is chosen.
      *
      * @param report $report The run report.
      * @return array<int,\stdClass> Every course with a problem, keyed by id, each with kind and cmids.
@@ -109,8 +110,8 @@ class finals {
             return [];
         }
 
-        // Email every course with a problem in one email, to the contacts and the site administrators.
-        $recipients = self::contacts($report) + get_admins();
+        // Email every course with a problem in one email, to the contacts and the chosen recipients (or the admins).
+        $recipients = self::contacts($report) + notifier::recipients('finalsrecipients');
         $sent = self::email($courses, $tagid, $recipients);
         if ($sent) {
             $report->log("Emailed $sent recipient(s) about " . count($courses) . " course(s) with a final tag problem.");

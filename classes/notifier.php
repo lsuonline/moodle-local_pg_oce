@@ -17,14 +17,14 @@
 namespace local_pg_oce;
 
 /**
- * Emails the site administrators about grade submissions OCE refused with a 400 or did not find with a 404.
+ * Emails the chosen recipients, or the site administrators, about grade submissions OCE refused (400) or did not find (404).
  *
  * These are problems someone has to fix, such as a grade letter OCE does not accept, a section's grading scheme, a
  * date in the wrong format, or a section OCE does not know. Each entry names the course, section, program, source,
  * HTTP status, OCE's code and reason and OCE's request id, and links to the submission in the protected history.
  * The learner's name, learner id and grade are left out of the email, since email leaves Moodle's access checks;
- * an administrator follows the link to see them. An email that cannot be delivered to an administrator is queued
- * again for that administrator alone.
+ * a recipient allowed to see the history follows the link to see them. An email that cannot be delivered to a
+ * recipient is queued again for that recipient alone.
  *
  * @package    local_pg_oce
  * @copyright  2026 onwards LSU Online & Continuing Education
@@ -35,54 +35,116 @@ class notifier {
     /** @var int The most submissions listed in one email. */
     public const PER_EMAIL = 100;
 
+    /** @var string[] The settings that choose who gets each audit email. */
+    public const RECIPIENT_SETTINGS = ['finalsrecipients', 'completionrecipients', 'refusalsrecipients'];
+
     /**
-     * Emails every site administrator about some refused submissions, queueing a retry for each one it cannot reach.
+     * Returns the active users chosen in a recipient setting, or the site administrators when there are none.
+     *
+     * @param string $setting The setting's name, such as finalsrecipients.
+     * @return \stdClass[] The recipients, keyed by user id.
+     */
+    public static function recipients(string $setting): array {
+        global $DB;
+
+        // Read the chosen users who are neither deleted nor suspended.
+        $users = [];
+        $ids = self::parse_ids((string) get_config('local_pg_oce', $setting));
+        if ($ids) {
+            [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'uid');
+            $users = $DB->get_records_select('user', "id $insql AND deleted = 0 AND suspended = 0", $params);
+        }
+
+        // Fall back to the site administrators when no one usable is chosen.
+        return $users ?: get_admins();
+    }
+
+    /**
+     * Removes a user from every recipient setting.
+     *
+     * @param int $userid The user id.
+     */
+    public static function forget_recipient(int $userid): void {
+
+        // Save each setting without the user, when it had them.
+        foreach (self::RECIPIENT_SETTINGS as $setting) {
+            $ids = self::parse_ids((string) get_config('local_pg_oce', $setting));
+            $kept = array_values(array_diff($ids, [$userid]));
+            if ($kept !== $ids) {
+                set_config($setting, implode(',', $kept), 'local_pg_oce');
+            }
+        }
+    }
+
+    /**
+     * Turns user ids separated by commas into a list of unique positive numbers, in their order.
+     *
+     * @param string $value The ids separated by commas.
+     * @return int[] The ids.
+     */
+    public static function parse_ids(string $value): array {
+
+        // Keep each positive id once.
+        $ids = [];
+        foreach (explode(',', $value) as $part) {
+            $id = (int) trim($part);
+            if ($id > 0 && !in_array($id, $ids, true)) {
+                $ids[] = $id;
+            }
+        }
+
+        // Return the ids.
+        return $ids;
+    }
+
+    /**
+     * Emails each refused-grade recipient about some refused submissions, queueing a retry for each one it cannot reach.
      *
      * @param int[] $ids The ids of the submissions in the postings table.
-     * @return \stdClass The outcome, with sent (administrators who got every email) and queued (administrators whose
-     *     email was queued to be tried again).
+     * @return \stdClass The outcome, with sent (recipients who got every email) and queued (recipients whose email was
+     *     queued to be tried again).
      */
     public static function email_refusals(array $ids): \stdClass {
 
-        // Count the administrators reached now and those left for a retry.
+        // Count the recipients reached now and those left for a retry.
         $outcome = (object) ['sent' => 0, 'queued' => 0];
 
-        foreach (get_admins() as $admin) {
-            // Send the administrator every chunk, and remember the chunks that did not go out.
+        foreach (self::recipients('refusalsrecipients') as $recipient) {
+            // Send the recipient every chunk, and remember the chunks that did not go out.
             $missed = [];
             foreach (array_chunk($ids, self::PER_EMAIL) as $chunk) {
-                if (!self::deliver($admin, $chunk)) {
+                if (!self::deliver($recipient, $chunk)) {
                     $missed = array_merge($missed, $chunk);
                 }
             }
 
-            // Count an administrator who got everything.
+            // Count a recipient who got everything.
             if (!$missed) {
                 $outcome->sent++;
                 continue;
             }
 
-            // Queue the missed submissions for this administrator alone, so no grade is ever sent again to resend mail.
+            // Queue the missed submissions for this recipient alone, so no grade is ever sent again to resend mail.
             $task = new task\retry_refusals();
-            $task->set_custom_data(['adminid' => (int) $admin->id, 'postingids' => array_map('intval', $missed)]);
+            $task->set_custom_data(['userid' => (int) $recipient->id, 'postingids' => array_map('intval', $missed)]);
             \core\task\manager::queue_adhoc_task($task);
             $outcome->queued++;
         }
 
-        // Return how many administrators were reached or queued.
+        // Return how many recipients were reached or queued.
         return $outcome;
     }
 
     /**
-     * Emails one administrator about some refused submissions, read again from the history.
+     * Emails one recipient about some refused submissions, read again from the history.
      *
      * Submissions deleted since, such as with their course, are left out, and nothing is sent when none are left.
      *
-     * @param \stdClass $admin The administrator.
+     * @param \stdClass $recipient The recipient.
      * @param int[] $ids The ids of the submissions, at most PER_EMAIL of them.
      * @return bool True when the email was sent or there was nothing left to send.
      */
-    public static function deliver(\stdClass $admin, array $ids): bool {
+    public static function deliver(\stdClass $recipient, array $ids): bool {
         global $DB;
 
         // Send nothing for no submissions.
@@ -153,6 +215,6 @@ class notifier {
         ]);
 
         // Send the email from the no-reply address, and report whether it went out.
-        return (bool) email_to_user($admin, \core_user::get_noreply_user(), $subject, $text, $html);
+        return (bool) email_to_user($recipient, \core_user::get_noreply_user(), $subject, $text, $html);
     }
 }
